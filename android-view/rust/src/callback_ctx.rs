@@ -1,21 +1,21 @@
-use jni::JNIEnv;
+use jni::Env;
 use smallvec::SmallVec;
 
 use crate::view::View;
 
 enum DeferredCallback<'local> {
-    Static(fn(&mut JNIEnv<'local>, &View<'local>)),
-    Dynamic(Box<dyn FnOnce(&mut JNIEnv<'local>, &View<'local>)>),
+    Static(fn(&mut Env<'local>, &View<'local>)),
+    Dynamic(Box<dyn FnOnce(&mut Env<'local>, &View<'local>)>),
 }
 
-pub struct CallbackCtx<'local> {
-    pub env: JNIEnv<'local>,
+pub struct CallbackCtx<'env, 'local> {
+    pub env: &'env mut Env<'local>,
     pub view: View<'local>,
     deferred_callbacks: SmallVec<[DeferredCallback<'local>; 4]>,
 }
 
-impl<'local> CallbackCtx<'local> {
-    pub(crate) fn new(env: JNIEnv<'local>, view: View<'local>) -> Self {
+impl<'env, 'local> CallbackCtx<'env, 'local> {
+    pub(crate) fn new(env: &'env mut Env<'local>, view: View<'local>) -> Self {
         Self {
             env,
             view,
@@ -23,29 +23,26 @@ impl<'local> CallbackCtx<'local> {
         }
     }
 
-    pub fn push_static_deferred_callback(
-        &mut self,
-        callback: fn(&mut JNIEnv<'local>, &View<'local>),
-    ) {
+    pub fn push_static_deferred_callback(&mut self, callback: fn(&mut Env<'local>, &View<'local>)) {
         self.deferred_callbacks
             .push(DeferredCallback::Static(callback));
     }
 
     pub fn push_dynamic_deferred_callback(
         &mut self,
-        callback: impl 'static + FnOnce(&mut JNIEnv<'local>, &View<'local>),
+        callback: impl 'static + FnOnce(&mut Env<'local>, &View<'local>),
     ) {
         self.deferred_callbacks
             .push(DeferredCallback::Dynamic(Box::new(callback)));
     }
 }
 
-impl CallbackCtx<'_> {
-    pub(crate) fn finish(mut self) {
+impl CallbackCtx<'_, '_> {
+    pub(crate) fn finish(self) {
         for callback in self.deferred_callbacks {
             match callback {
-                DeferredCallback::Static(f) => f(&mut self.env, &self.view),
-                DeferredCallback::Dynamic(f) => f(&mut self.env, &self.view),
+                DeferredCallback::Static(f) => f(self.env, &self.view),
+                DeferredCallback::Dynamic(f) => f(self.env, &self.view),
             }
         }
     }

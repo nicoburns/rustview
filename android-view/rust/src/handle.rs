@@ -1,4 +1,8 @@
-use jni::{JNIEnv, JavaVM, objects::GlobalRef};
+use jni::{
+    Env, JavaVM,
+    errors::Result,
+    objects::{Global, JObject},
+};
 use std::sync::Arc;
 
 use crate::view::View;
@@ -6,8 +10,8 @@ use crate::view::View;
 /// An owned handle to a `RustView`, which can wake the view up from any thread.
 ///
 /// Unlike [`View`], which is a local reference that is only valid for the
-/// duration of a single callback, a `ViewHandle` holds a JNI global reference
-/// and a reference to the Java VM. It is therefore `'static`, cheap to clone,
+/// duration of a single callback, a `ViewHandle` holds a JNI global reference.
+/// It is therefore `'static`, cheap to clone,
 /// and can be sent to other threads.
 ///
 /// It deliberately gives no access to the view itself: nearly all `View`
@@ -17,15 +21,13 @@ use crate::view::View;
 /// [`ViewPeer`]: crate::ViewPeer
 #[derive(Clone)]
 pub struct ViewHandle {
-    vm: Arc<JavaVM>,
-    view: GlobalRef,
+    view: Arc<Global<JObject<'static>>>,
 }
 
 impl ViewHandle {
-    pub(crate) fn new<'local>(env: &mut JNIEnv<'local>, view: &View<'local>) -> Self {
+    pub(crate) fn new<'local>(env: &mut Env<'local>, view: &View<'local>) -> Self {
         Self {
-            vm: Arc::new(env.get_java_vm().unwrap()),
-            view: env.new_global_ref(&view.0).unwrap(),
+            view: Arc::new(env.new_global_ref(&view.0).unwrap()),
         }
     }
 
@@ -37,13 +39,14 @@ impl ViewHandle {
     ///
     /// [`ViewPeer::wake_up`]: crate::ViewPeer::wake_up
     pub fn wake_up(&self) {
-        let mut env = self.vm.attach_current_thread_permanently().unwrap();
-        env.with_local_frame(16, |env| -> jni::errors::Result<()> {
-            let view = View(env.new_local_ref(self.view.as_obj())?);
-            view.post_wake_up(env);
-            Ok(())
-        })
-        .unwrap()
+        JavaVM::singleton()
+            .unwrap()
+            .attach_current_thread(|env| -> Result<()> {
+                let view = View(env.new_local_ref(&**self.view)?);
+                view.post_wake_up(env);
+                Ok(())
+            })
+            .unwrap()
     }
 }
 

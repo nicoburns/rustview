@@ -3,34 +3,39 @@
 
 use android_view::{
     jni::{
-        JNIEnv,
+        Env,
         sys::{jint, jlong},
     },
     ndk::{event::Keycode, native_window::NativeWindow},
     *,
 };
+use imaging_vello::VelloRenderer;
+use imaging_wgpu::{TextureRenderer, TextureViewTarget};
 use masonry_core::{
     accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate},
-    app::{RenderRoot, RenderRootOptions, RenderRootSignal, WindowSizePolicy},
+    app::{RenderRoot, RenderRootOptions, RenderRootSignal, VisualLayerKind, WindowSizePolicy},
     core::{DefaultProperties, Handled, NewWidget, TextEvent, Widget, WindowEvent},
     dpi::PhysicalSize,
+    imaging::{
+        Painter,
+        record::{Scene, replay_transformed},
+    },
+    kurbo::{self, Affine},
     peniko::Color,
     util::Instant,
-    vello::{
-        self, Renderer, RendererOptions, Scene,
-        kurbo::Affine,
-        util::{RenderContext, RenderSurface},
-        wgpu::{
-            self, PresentMode,
-            rwh::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle},
-        },
-    },
 };
 use std::sync::{
     Arc,
     mpsc::{self, Receiver},
 };
 use tracing::{debug, info, info_span};
+use vello::{
+    util::{RenderContext, RenderSurface},
+    wgpu::{
+        self, PresentMode,
+        rwh::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle},
+    },
+};
 
 mod app_driver;
 pub use app_driver::*;
@@ -52,33 +57,37 @@ impl HasWindowHandle for AndroidWindowHandle {
     }
 }
 
-/// Helper function that creates a vello `Renderer` for a given `RenderContext` and `RenderSurface`
-fn create_vello_renderer(render_cx: &RenderContext, surface: &RenderSurface<'_>) -> Renderer {
-    Renderer::new(
-        &render_cx.devices[surface.dev_id].device,
-        RendererOptions {
-            use_cpu: false,
-            antialiasing_support: vello::AaSupport::area_only(),
-            num_init_threads: None,
-            // TODO: add pipeline cache.
-            pipeline_cache: None,
-        },
-    )
-    .expect("Couldn't create renderer")
+/// Returns `None` if this frame should be skipped.
+fn acquire_surface_texture(
+    render_cx: &RenderContext,
+    surface: &RenderSurface<'_>,
+) -> Option<wgpu::SurfaceTexture> {
+    use wgpu::CurrentSurfaceTexture::*;
+
+    let mut current = surface.surface.get_current_texture();
+    if matches!(current, Outdated) {
+        render_cx.configure_surface(surface);
+        current = surface.surface.get_current_texture();
+    }
+    match current {
+        Success(texture) | Suboptimal(texture) => Some(texture),
+        Timeout | Occluded | Outdated => None,
+        Lost | Validation => panic!("failed to get surface texture: {current:?}"),
+    }
 }
 
-fn scale_factor<'local>(env: &mut JNIEnv<'local>, android_ctx: &Context<'local>) -> f64 {
+fn scale_factor<'local>(env: &mut Env<'local>, android_ctx: &Context<'local>) -> f64 {
     let res = android_ctx.resources(env);
     let metrics = res.display_metrics(env);
     metrics.density(env) as f64
 }
 
-fn show_soft_input<'local>(env: &mut JNIEnv<'local>, view: &View<'local>) {
+fn show_soft_input<'local>(env: &mut Env<'local>, view: &View<'local>) {
     let imm = view.input_method_manager(env);
     imm.show_soft_input(env, view, 0);
 }
 
-fn hide_soft_input<'local>(env: &mut JNIEnv<'local>, view: &View<'local>) {
+fn hide_soft_input<'local>(env: &mut Env<'local>, view: &View<'local>) {
     let imm = view.input_method_manager(env);
     let window_token = view.window_token(env);
     imm.hide_soft_input_from_window(env, &window_token, 0);
@@ -89,10 +98,12 @@ pub struct MasonryState {
     render_root: RenderRoot,
     signal_receiver: Receiver<RenderRootSignal>,
     tap_counter: TapCounter,
-    renderer: Option<Renderer>,
+    renderer: Option<VelloRenderer>,
     render_surface: Option<RenderSurface<'static>>,
     // Is `Some` if the most recently displayed frame was an animation frame.
     last_anim: Option<Instant>,
+    // The deadline that the delayed callback is currently scheduled for.
+    timer_deadline: Option<Instant>,
     accesskit_adapter: accesskit_android::Adapter,
 }
 
@@ -116,6 +127,8 @@ impl MasonryState {
                     default_properties,
                     use_system_fonts: true,
                     size_policy: WindowSizePolicy::User,
+                    // The real size is set once the surface is created.
+                    size: PhysicalSize::new(0, 0),
                     scale_factor,
                     test_font: None,
                 },
@@ -125,6 +138,7 @@ impl MasonryState {
             tap_counter: TapCounter::default(),
             render_surface: None,
             last_anim: None,
+            timer_deadline: None,
             accesskit_adapter: Default::default(),
         }
     }
@@ -228,40 +242,65 @@ impl<Driver: AppDriver> MasonryViewPeer<Driver> {
                     };
                     info!("Widget selected in inspector: {widget_id} - {display_name}");
                 }
+                RenderRootSignal::ClipboardStore(_text) => {
+                    // TODO
+                }
+                RenderRootSignal::UnhandledTextEvent(_event) => {
+                    // The view reports whether each key event was handled when it receives it.
+                }
+                RenderRootSignal::NewSubwindow(id, _type, root, pos) => {
+                    self.state.render_root.add_subwindow(id, root, pos);
+                }
+                RenderRootSignal::RemoveSubwindow(id) => {
+                    self.state.render_root.remove_subwindow(id);
+                }
+                RenderRootSignal::RepositionSubwindow(id, new_pos) => {
+                    self.state.render_root.reposition_subwindow(id, new_pos);
+                }
             }
         }
 
         // If we're processing a lot of actions, we may have a lot of pending redraws.
         // We batch them up to avoid redundant requests.
         if needs_redraw && self.state.render_surface.is_some() {
-            ctx.view.post_frame_callback(&mut ctx.env);
+            ctx.view.post_frame_callback(ctx.env);
+        }
+
+        self.schedule_timers(ctx);
+    }
+
+    fn schedule_timers(&mut self, ctx: &mut CallbackCtx) {
+        let deadline = self.state.render_root.next_timer_deadline();
+        if deadline == self.state.timer_deadline {
+            return;
+        }
+        self.state.timer_deadline = deadline;
+        ctx.view.remove_delayed_callbacks(ctx.env);
+        if let Some(deadline) = deadline {
+            // Round up, so that the timer has expired by the time the callback runs.
+            let delay = deadline
+                .saturating_duration_since(Instant::now())
+                .as_millis()
+                + 1;
+            ctx.view.post_delayed(ctx.env, delay as _);
         }
     }
 
     fn redraw(&mut self, ctx: &mut CallbackCtx) {
         let _span = info_span!("redraw");
 
-        let (scene, tree_update) = self.state.render_root.redraw();
+        let (visual_layers, tree_update) = self.state.render_root.redraw();
 
-        if let Some(events) = self
-            .state
-            .accesskit_adapter
-            .update_if_active(|| tree_update)
+        if let Some(tree_update) = tree_update
+            && let Some(events) = self
+                .state
+                .accesskit_adapter
+                .update_if_active(|| tree_update)
         {
             ctx.push_dynamic_deferred_callback(move |env, view| {
-                events.raise(env, &view.0);
+                events.raise(env, &view.0).unwrap();
             });
         }
-
-        let android_ctx = ctx.view.context(&mut ctx.env);
-        let scale_factor = scale_factor(&mut ctx.env, &android_ctx);
-        let scene = if scale_factor == 1.0 {
-            scene
-        } else {
-            let mut new_scene = Scene::new();
-            new_scene.append(&scene, Some(Affine::scale(scale_factor)));
-            new_scene
-        };
 
         // Get the RenderSurface (surface + config).
         let surface = self.state.render_surface.as_ref().unwrap();
@@ -269,6 +308,24 @@ impl<Driver: AppDriver> MasonryViewPeer<Driver> {
         // Get the window size.
         let width = surface.config.width;
         let height = surface.config.height;
+
+        let mut scene = Scene::new();
+        Painter::new(&mut scene).fill_rect(
+            kurbo::Rect::new(0.0, 0.0, width.into(), height.into()),
+            Color::BLACK,
+        );
+        // Masonry paints in logical pixels.
+        let scale = Affine::scale(self.state.render_root.scale_factor());
+        for layer in visual_layers
+            .root_layer()
+            .into_iter()
+            .chain(visual_layers.overlay_layers())
+        {
+            // Masonry only produces external layers for widgets which ask for them.
+            if let VisualLayerKind::Scene(layer_scene) = &layer.kind {
+                replay_transformed(layer_scene, &mut scene, scale * layer.transform);
+            }
+        }
 
         // Get a handle to the device.
         let device_handle = &self.state.render_cx.devices[surface.dev_id];
@@ -278,25 +335,18 @@ impl<Driver: AppDriver> MasonryViewPeer<Driver> {
             .renderer
             .as_mut()
             .unwrap()
-            .render_to_texture(
-                &device_handle.device,
-                &device_handle.queue,
-                &scene,
-                &surface.target_view,
-                &vello::RenderParams {
-                    base_color: Color::BLACK,
-                    width,
-                    height,
-                    antialiasing_method: vello::AaConfig::Area,
-                },
+            .render_source_into_texture(
+                &mut scene,
+                TextureViewTarget::new(&surface.target_view, width, height),
             )
             .expect("failed to render to surface");
 
         // Get the surface's texture.
-        let surface_texture = surface
-            .surface
-            .get_current_texture()
-            .expect("failed to get surface texture");
+        let Some(surface_texture) = acquire_surface_texture(&self.state.render_cx, surface) else {
+            // The surface isn't ready to be drawn to, so try again next frame.
+            ctx.view.post_frame_callback(ctx.env);
+            return;
+        };
 
         // Perform the copy.
         let mut encoder =
@@ -315,29 +365,29 @@ impl<Driver: AppDriver> MasonryViewPeer<Driver> {
         );
         device_handle.queue.submit([encoder.finish()]);
         // Queue the texture to be presented on the surface.
-        surface_texture.present();
+        device_handle.queue.present(surface_texture);
 
-        device_handle.device.poll(wgpu::Maintain::Poll);
+        let _ = device_handle.device.poll(wgpu::PollType::Poll);
     }
 
     fn on_key_event<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         event: &KeyEvent<'local>,
     ) -> bool {
         let handled = self
             .state
             .render_root
-            .handle_text_event(TextEvent::Keyboard(event.to_keyboard_event(&mut ctx.env)));
+            .handle_text_event(TextEvent::Keyboard(event.to_keyboard_event(ctx.env)));
         self.handle_signals(ctx);
         matches!(handled, Handled::Yes)
     }
 
     fn with_access_activation_handler<'local, T>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         f: impl FnOnce(
-            &mut CallbackCtx<'local>,
+            &mut CallbackCtx<'_, 'local>,
             &mut accesskit_android::Adapter,
             &mut MasonryAccessActivationHandler,
         ) -> T,
@@ -347,7 +397,7 @@ impl<Driver: AppDriver> MasonryViewPeer<Driver> {
         if handler.requested_initial_tree {
             self.state
                 .render_root
-                .handle_window_event(WindowEvent::RebuildAccessTree);
+                .handle_window_event(WindowEvent::EnableAccessTree);
             self.handle_signals(ctx);
         }
         result
@@ -357,7 +407,7 @@ impl<Driver: AppDriver> MasonryViewPeer<Driver> {
 impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
     fn on_key_down<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         _: Keycode,
         event: &KeyEvent<'local>,
     ) -> bool {
@@ -366,7 +416,7 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
 
     fn on_key_up<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         _: Keycode,
         event: &KeyEvent<'local>,
     ) -> bool {
@@ -375,10 +425,14 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
 
     fn on_touch_event<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         event: &MotionEvent<'local>,
     ) -> bool {
-        let Some(ev) = event.to_pointer_event(&mut ctx.env, &self.state.tap_counter.vc) else {
+        let Some(ev) = event.to_pointer_event(
+            ctx.env,
+            &self.state.tap_counter.vc,
+            self.state.render_root.scale_factor(),
+        ) else {
             return false;
         };
         let ev = self.state.tap_counter.attach_count(ev);
@@ -389,7 +443,7 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
 
     fn on_generic_motion_event<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         event: &MotionEvent<'local>,
     ) -> bool {
         self.on_touch_event(ctx, event)
@@ -397,17 +451,17 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
 
     fn on_hover_event<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         event: &MotionEvent<'local>,
     ) -> bool {
-        let action = event.action(&mut ctx.env);
-        let x = event.x(&mut ctx.env);
-        let y = event.y(&mut ctx.env);
+        let action = event.action(ctx.env);
+        let x = event.x(ctx.env);
+        let y = event.y(ctx.env);
         if let Some(events) = self.with_access_activation_handler(ctx, |_ctx, adapter, handler| {
             adapter.on_hover_event(handler, action, x, y)
         }) {
             ctx.push_dynamic_deferred_callback(move |env, view| {
-                events.raise(env, &view.0);
+                events.raise(env, &view.0).unwrap();
             });
             true
         } else {
@@ -417,7 +471,7 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
 
     fn on_focus_changed<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         gain_focus: bool,
         _direction: jint,
         _previously_focused_rect: Option<&Rect<'local>>,
@@ -430,15 +484,15 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
 
     fn surface_changed<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         holder: &SurfaceHolder<'local>,
         _format: jint,
         width: jint,
         height: jint,
     ) {
-        self.state.tap_counter = TapCounter::new(ctx.view.view_configuration(&mut ctx.env));
-        let android_ctx = ctx.view.context(&mut ctx.env);
-        let scale_factor = scale_factor(&mut ctx.env, &android_ctx);
+        self.state.tap_counter = TapCounter::new(ctx.view.view_configuration(ctx.env));
+        let android_ctx = ctx.view.context(ctx.env);
+        let scale_factor = scale_factor(ctx.env, &android_ctx);
         self.state
             .render_root
             .handle_window_event(WindowEvent::Rescale(scale_factor));
@@ -451,7 +505,7 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
             .handle_window_event(WindowEvent::Resize(size));
         self.handle_signals(ctx);
 
-        let window = holder.surface(&mut ctx.env).to_native_window(&mut ctx.env);
+        let window = holder.surface(ctx.env).to_native_window(ctx.env);
         // Drop the old surface, if any, that owned the native window
         // before creating a new one. Otherwise, we crash with
         // ERROR_NATIVE_WINDOW_IN_USE_KHR.
@@ -481,9 +535,11 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
         let surface = pollster::block_on(surface_future).expect("Error creating surface");
 
         // Create a vello Renderer for the surface (using its device id)
-        self.state
-            .renderer
-            .get_or_insert_with(|| create_vello_renderer(&self.state.render_cx, &surface));
+        self.state.renderer.get_or_insert_with(|| {
+            let device_handle = &self.state.render_cx.devices[surface.dev_id];
+            VelloRenderer::new(device_handle.device.clone(), device_handle.queue.clone())
+                .expect("Couldn't create renderer")
+        });
         self.state.render_surface = Some(surface);
 
         self.redraw(ctx);
@@ -491,11 +547,11 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
 
     fn surface_destroyed<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         _holder: &SurfaceHolder<'local>,
     ) {
         self.state.render_surface = None;
-        ctx.view.remove_frame_callback(&mut ctx.env);
+        ctx.view.remove_frame_callback(ctx.env);
     }
 
     fn do_frame(&mut self, ctx: &mut CallbackCtx, _frame_time_nanos: jlong) {
@@ -524,6 +580,12 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
         self.redraw(ctx);
     }
 
+    fn delayed_callback(&mut self, ctx: &mut CallbackCtx) {
+        self.state.timer_deadline = None;
+        self.state.render_root.handle_timers();
+        self.handle_signals(ctx);
+    }
+
     fn as_accessibility_node_provider(&mut self) -> Option<&mut dyn AccessibilityNodeProvider> {
         Some(self)
     }
@@ -537,43 +599,41 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
 impl<Driver: AppDriver> AccessibilityNodeProvider for MasonryViewPeer<Driver> {
     fn create_accessibility_node_info<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         virtual_view_id: jint,
     ) -> AccessibilityNodeInfo<'local> {
         self.with_access_activation_handler(ctx, |ctx, adapter, handler| {
-            AccessibilityNodeInfo(adapter.create_accessibility_node_info(
-                handler,
-                &mut ctx.env,
-                &ctx.view.0,
-                virtual_view_id,
-            ))
+            AccessibilityNodeInfo(
+                adapter
+                    .create_accessibility_node_info(handler, ctx.env, &ctx.view.0, virtual_view_id)
+                    .unwrap(),
+            )
         })
     }
 
     fn find_focus<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         focus_type: jint,
     ) -> AccessibilityNodeInfo<'local> {
         self.with_access_activation_handler(ctx, |ctx, adapter, handler| {
-            AccessibilityNodeInfo(adapter.find_focus(
-                handler,
-                &mut ctx.env,
-                &ctx.view.0,
-                focus_type,
-            ))
+            AccessibilityNodeInfo(
+                adapter
+                    .find_focus(handler, ctx.env, &ctx.view.0, focus_type)
+                    .unwrap(),
+            )
         })
     }
 
     fn perform_action<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         virtual_view_id: jint,
         action: jint,
         arguments: &Bundle<'local>,
     ) -> bool {
         let Some(action) =
-            accesskit_android::PlatformAction::from_java(&mut ctx.env, action, &arguments.0)
+            accesskit_android::PlatformAction::from_java(ctx.env, action, &arguments.0).unwrap()
         else {
             return false;
         };
@@ -586,7 +646,7 @@ impl<Driver: AppDriver> AccessibilityNodeProvider for MasonryViewPeer<Driver> {
             &action,
         ) {
             ctx.push_dynamic_deferred_callback(move |env, view| {
-                events.raise(env, &view.0);
+                events.raise(env, &view.0).unwrap();
             });
             self.handle_signals(ctx);
             true
@@ -599,7 +659,7 @@ impl<Driver: AppDriver> AccessibilityNodeProvider for MasonryViewPeer<Driver> {
 // TODO: InputConnection
 
 pub fn new_view_peer<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     android_ctx: &Context<'local>,
     root_widget: NewWidget<dyn Widget>,
     mut app_driver: impl AppDriver + 'static,

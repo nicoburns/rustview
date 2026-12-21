@@ -5,11 +5,12 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use accesskit::{
-    Action, ActionHandler, ActionRequest, ActivationHandler, Node, Role, Tree, TreeUpdate,
+    Action, ActionHandler, ActionRequest, ActivationHandler, Node, Role, TreeId, TreeInfo,
+    TreeUpdate,
 };
 use android_view::{
     jni::{
-        JNIEnv, JavaVM,
+        self, Env, EnvUnowned, JavaVM, jni_str,
         sys::{JNI_VERSION_1_6, JavaVM as RawJavaVM, jint, jlong},
     },
     ndk::{event::Keycode, native_window::NativeWindow},
@@ -32,6 +33,7 @@ use vello::wgpu::{
 use vello::{AaConfig, Renderer, RendererOptions, Scene};
 
 mod access_ids;
+mod accessibility;
 use access_ids::{TEXT_INPUT_ID, WINDOW_ID};
 
 mod text;
@@ -68,6 +70,25 @@ fn create_vello_renderer(render_cx: &RenderContext, surface: &RenderSurface<'_>)
     .expect("Couldn't create renderer")
 }
 
+/// Returns `None` if this frame should be skipped.
+fn acquire_surface_texture(
+    render_cx: &RenderContext,
+    surface: &RenderSurface<'_>,
+) -> Option<wgpu::SurfaceTexture> {
+    use wgpu::CurrentSurfaceTexture::*;
+
+    let mut current = surface.surface.get_current_texture();
+    if matches!(current, Outdated) {
+        render_cx.configure_surface(surface);
+        current = surface.surface.get_current_texture();
+    }
+    match current {
+        Success(texture) | Suboptimal(texture) => Some(texture),
+        Timeout | Occluded | Outdated => None,
+        Lost | Validation => panic!("failed to get surface texture: {current:?}"),
+    }
+}
+
 struct EditorAccessTreeSource<'a> {
     editor: &'a mut text::Editor,
     render_surface: &'a Option<RenderSurface<'static>>,
@@ -92,7 +113,8 @@ impl EditorAccessTreeSource<'_> {
     fn build_initial_tree(&mut self) -> TreeUpdate {
         let mut update = TreeUpdate {
             nodes: vec![],
-            tree: Some(Tree::new(WINDOW_ID)),
+            tree: Some(TreeInfo::new(WINDOW_ID)),
+            tree_id: TreeId::ROOT,
             focus: TEXT_INPUT_ID,
         };
         let mut node = Node::new(Role::Window);
@@ -110,19 +132,19 @@ impl ActivationHandler for EditorAccessTreeSource<'_> {
     }
 }
 
-fn show_soft_input<'local>(env: &mut JNIEnv<'local>, view: &View<'local>) {
+fn show_soft_input<'local>(env: &mut Env<'local>, view: &View<'local>) {
     let imm = view.input_method_manager(env);
     imm.show_soft_input(env, view, 0);
 }
 
-struct EditorAccessActionHandler<'a, 'local> {
-    ctx: &'a mut CallbackCtx<'local>,
+struct EditorAccessActionHandler<'a, 'env, 'local> {
+    ctx: &'a mut CallbackCtx<'env, 'local>,
     editor: &'a mut text::Editor,
 }
 
-impl ActionHandler for EditorAccessActionHandler<'_, '_> {
+impl ActionHandler for EditorAccessActionHandler<'_, '_, '_> {
     fn do_action<'local>(&mut self, req: ActionRequest) {
-        if req.target == TEXT_INPUT_ID {
+        if req.target_node == TEXT_INPUT_ID {
             if req.action == Action::Click {
                 self.ctx.push_static_deferred_callback(show_soft_input);
                 return;
@@ -168,19 +190,19 @@ impl DemoViewPeer {
         {
             return;
         }
-        ctx.view.post_frame_callback(&mut ctx.env);
+        ctx.view.post_frame_callback(ctx.env);
     }
 
     fn schedule_next_blink(&self, ctx: &mut CallbackCtx) {
         if let Some(next_time) = self.editor.next_blink_time() {
             let delay = next_time.duration_since(Instant::now());
-            ctx.view.post_delayed(&mut ctx.env, delay.as_millis() as _);
+            ctx.view.post_delayed(ctx.env, delay.as_millis() as _);
         }
     }
 
     fn update_cursor_state(&mut self, ctx: &mut CallbackCtx, focused: bool) {
         self.last_drawn_generation = Default::default();
-        ctx.view.remove_delayed_callbacks(&mut ctx.env);
+        ctx.view.remove_delayed_callbacks(ctx.env);
         if focused {
             self.editor.cursor_reset();
             self.schedule_next_blink(ctx);
@@ -217,6 +239,7 @@ impl DemoViewPeer {
                 let mut update = TreeUpdate {
                     nodes: vec![],
                     tree: None,
+                    tree_id: TreeId::ROOT,
                     focus: TEXT_INPUT_ID,
                 };
                 let node = tree_source.build_text_input_node(&mut update);
@@ -224,7 +247,7 @@ impl DemoViewPeer {
                 update
             }) {
                 ctx.push_dynamic_deferred_callback(move |env, view| {
-                    events.raise(env, &view.0);
+                    events.raise(env, &view.0).unwrap();
                 });
             }
 
@@ -266,10 +289,11 @@ impl DemoViewPeer {
             .expect("failed to render to surface");
 
         // Get the surface's texture.
-        let surface_texture = surface
-            .surface
-            .get_current_texture()
-            .expect("failed to get surface texture");
+        let Some(surface_texture) = acquire_surface_texture(&self.context, surface) else {
+            // The surface isn't ready to be drawn to, so try again next frame.
+            ctx.view.post_frame_callback(ctx.env);
+            return;
+        };
 
         // Perform the copy.
         let mut encoder =
@@ -288,9 +312,9 @@ impl DemoViewPeer {
         );
         device_handle.queue.submit([encoder.finish()]);
         // Queue the texture to be presented on the surface.
-        surface_texture.present();
+        device_handle.queue.present(surface_texture);
 
-        device_handle.device.poll(wgpu::Maintain::Poll);
+        let _ = device_handle.device.poll(wgpu::PollType::Poll);
     }
 
     fn set_composing_text_internal(&mut self, text: &str, new_cursor_position: jint) {
@@ -332,13 +356,13 @@ impl DemoViewPeer {
 impl ViewPeer for DemoViewPeer {
     fn on_key_down<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         _: Keycode,
         event: &KeyEvent<'local>,
     ) -> bool {
         if !self
             .editor
-            .on_keyboard_event(event.to_keyboard_event(&mut ctx.env))
+            .on_keyboard_event(event.to_keyboard_event(ctx.env))
         {
             return false;
         }
@@ -348,13 +372,13 @@ impl ViewPeer for DemoViewPeer {
 
     fn on_key_up<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         _: Keycode,
         event: &KeyEvent<'local>,
     ) -> bool {
         if !self
             .editor
-            .on_keyboard_event(event.to_keyboard_event(&mut ctx.env))
+            .on_keyboard_event(event.to_keyboard_event(ctx.env))
         {
             return false;
         }
@@ -364,10 +388,10 @@ impl ViewPeer for DemoViewPeer {
 
     fn on_touch_event<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         event: &MotionEvent<'local>,
     ) -> bool {
-        let Some(ev) = event.to_pointer_event(&mut ctx.env, &self.tap_counter.vc) else {
+        let Some(ev) = event.to_pointer_event(ctx.env, &self.tap_counter.vc, 1.0) else {
             return false;
         };
 
@@ -387,7 +411,7 @@ impl ViewPeer for DemoViewPeer {
 
     fn on_generic_motion_event<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         event: &MotionEvent<'local>,
     ) -> bool {
         self.on_touch_event(ctx, event)
@@ -395,22 +419,22 @@ impl ViewPeer for DemoViewPeer {
 
     fn on_hover_event<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         event: &MotionEvent<'local>,
     ) -> bool {
         let mut tree_source = EditorAccessTreeSource {
             render_surface: &self.render_surface,
             editor: &mut self.editor,
         };
-        let action = event.action(&mut ctx.env);
-        let x = event.x(&mut ctx.env);
-        let y = event.y(&mut ctx.env);
+        let action = event.action(ctx.env);
+        let x = event.x(ctx.env);
+        let y = event.y(ctx.env);
         if let Some(events) = self
             .access_adapter
             .on_hover_event(&mut tree_source, action, x, y)
         {
             ctx.push_dynamic_deferred_callback(move |env, view| {
-                events.raise(env, &view.0);
+                events.raise(env, &view.0).unwrap();
             });
             true
         } else {
@@ -420,7 +444,7 @@ impl ViewPeer for DemoViewPeer {
 
     fn on_focus_changed<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         gain_focus: bool,
         _direction: jint,
         _previously_focused_rect: Option<&Rect<'local>>,
@@ -431,21 +455,21 @@ impl ViewPeer for DemoViewPeer {
 
     fn surface_changed<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         holder: &SurfaceHolder<'local>,
         _format: jint,
         width: jint,
         height: jint,
     ) {
-        self.tap_counter = TapCounter::new(ctx.view.view_configuration(&mut ctx.env));
+        self.tap_counter = TapCounter::new(ctx.view.view_configuration(ctx.env));
         let editor = self.editor.editor_mut();
         editor.set_scale(1.0);
         editor.set_width(Some(width as f32 - 2_f32 * text::INSET));
         self.last_drawn_generation = Default::default();
-        let focused = ctx.view.is_focused(&mut ctx.env);
+        let focused = ctx.view.is_focused(ctx.env);
         self.update_cursor_state(ctx, focused);
 
-        let window = holder.surface(&mut ctx.env).to_native_window(&mut ctx.env);
+        let window = holder.surface(ctx.env).to_native_window(ctx.env);
         // Drop the old surface, if any, that owned the native window
         // before creating a new one. Otherwise, we crash with
         // ERROR_NATIVE_WINDOW_IN_USE_KHR.
@@ -485,12 +509,12 @@ impl ViewPeer for DemoViewPeer {
 
     fn surface_destroyed<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         _holder: &SurfaceHolder<'local>,
     ) {
         self.render_surface = None;
-        ctx.view.remove_frame_callback(&mut ctx.env);
-        ctx.view.remove_delayed_callbacks(&mut ctx.env);
+        ctx.view.remove_frame_callback(ctx.env);
+        ctx.view.remove_delayed_callbacks(ctx.env);
     }
 
     fn do_frame(&mut self, ctx: &mut CallbackCtx, _frame_time_nanos: jlong) {
@@ -516,47 +540,50 @@ impl ViewPeer for DemoViewPeer {
 impl AccessibilityNodeProvider for DemoViewPeer {
     fn create_accessibility_node_info<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         virtual_view_id: jint,
     ) -> AccessibilityNodeInfo<'local> {
         let mut tree_source = EditorAccessTreeSource {
             render_surface: &self.render_surface,
             editor: &mut self.editor,
         };
-        AccessibilityNodeInfo(self.access_adapter.create_accessibility_node_info(
-            &mut tree_source,
-            &mut ctx.env,
-            &ctx.view.0,
-            virtual_view_id,
-        ))
+        AccessibilityNodeInfo(
+            self.access_adapter
+                .create_accessibility_node_info(
+                    &mut tree_source,
+                    ctx.env,
+                    &ctx.view.0,
+                    virtual_view_id,
+                )
+                .unwrap(),
+        )
     }
 
     fn find_focus<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         focus_type: jint,
     ) -> AccessibilityNodeInfo<'local> {
         let mut tree_source = EditorAccessTreeSource {
             render_surface: &self.render_surface,
             editor: &mut self.editor,
         };
-        AccessibilityNodeInfo(self.access_adapter.find_focus(
-            &mut tree_source,
-            &mut ctx.env,
-            &ctx.view.0,
-            focus_type,
-        ))
+        AccessibilityNodeInfo(
+            self.access_adapter
+                .find_focus(&mut tree_source, ctx.env, &ctx.view.0, focus_type)
+                .unwrap(),
+        )
     }
 
     fn perform_action<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         virtual_view_id: jint,
         action: jint,
         arguments: &Bundle<'local>,
     ) -> bool {
         let Some(action) =
-            accesskit_android::PlatformAction::from_java(&mut ctx.env, action, &arguments.0)
+            accesskit_android::PlatformAction::from_java(ctx.env, action, &arguments.0).unwrap()
         else {
             return false;
         };
@@ -569,7 +596,7 @@ impl AccessibilityNodeProvider for DemoViewPeer {
                 .perform_action(&mut action_handler, virtual_view_id, &action)
         {
             ctx.push_dynamic_deferred_callback(move |env, view| {
-                events.raise(env, &view.0);
+                events.raise(env, &view.0).unwrap();
             });
             self.enqueue_render_if_needed(ctx);
             true
@@ -582,28 +609,28 @@ impl AccessibilityNodeProvider for DemoViewPeer {
 impl InputConnection for DemoViewPeer {
     fn on_create_input_connection<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         out_attrs: &EditorInfo<'local>,
     ) {
         out_attrs.set_input_type(
-            &mut ctx.env,
+            ctx.env,
             INPUT_TYPE_CLASS_TEXT
                 | INPUT_TYPE_TEXT_FLAG_CAP_SENTENCES
                 | INPUT_TYPE_TEXT_FLAG_AUTO_CORRECT
                 | INPUT_TYPE_TEXT_FLAG_MULTI_LINE,
         );
         out_attrs.set_ime_options(
-            &mut ctx.env,
+            ctx.env,
             IME_FLAG_NO_FULLSCREEN | IME_FLAG_NO_EXTRACT_UI | IME_FLAG_NO_ENTER_ACTION,
         );
         let selection = self.editor.editor().raw_selection().text_range();
         let sel_start = self.editor.utf8_to_utf16_index(selection.start);
         let sel_end = self.editor.utf8_to_utf16_index(selection.end);
-        out_attrs.set_initial_sel_start(&mut ctx.env, sel_start as jint);
-        out_attrs.set_initial_sel_end(&mut ctx.env, sel_end as jint);
+        out_attrs.set_initial_sel_start(ctx.env, sel_start as jint);
+        out_attrs.set_initial_sel_end(ctx.env, sel_end as jint);
         let text = self.editor.editor().raw_text();
-        let initial_caps_mode = caps_mode(&mut ctx.env, text, sel_start, CAP_MODE_SENTENCES);
-        out_attrs.set_initial_caps_mode(&mut ctx.env, initial_caps_mode);
+        let initial_caps_mode = caps_mode(ctx.env, text, sel_start, CAP_MODE_SENTENCES);
+        out_attrs.set_initial_caps_mode(ctx.env, initial_caps_mode);
         self.editor.driver().clear_compose();
         self.enqueue_render_if_needed(ctx);
         self.ime_active = true;
@@ -663,7 +690,7 @@ impl InputConnection for DemoViewPeer {
         let text = editor.raw_text();
         let offset = editor.raw_selection().focus().index();
         let offset_utf16 = self.editor.utf8_to_utf16_index(offset);
-        caps_mode(&mut ctx.env, text, offset_utf16, req_modes)
+        caps_mode(ctx.env, text, offset_utf16, req_modes)
     }
 
     fn delete_surrounding_text(
@@ -821,12 +848,12 @@ impl InputConnection for DemoViewPeer {
 
     fn send_key_event<'local>(
         &mut self,
-        ctx: &mut CallbackCtx<'local>,
+        ctx: &mut CallbackCtx<'_, 'local>,
         event: &KeyEvent<'local>,
     ) -> bool {
         if !self
             .editor
-            .on_keyboard_event(event.to_keyboard_event(&mut ctx.env))
+            .on_keyboard_event(event.to_keyboard_event(ctx.env))
         {
             return false;
         }
@@ -845,7 +872,7 @@ impl InputConnection for DemoViewPeer {
 }
 
 extern "system" fn new_view_peer<'local>(
-    _env: JNIEnv<'local>,
+    _env: EnvUnowned<'local>,
     _view: View<'local>,
     _context: Context<'local>,
 ) -> jlong {
@@ -883,12 +910,15 @@ pub unsafe extern "system" fn JNI_OnLoad(vm: *mut RawJavaVM, _: *mut c_void) -> 
         .with(tracing_android_trace::AndroidTraceLayer::new())
         .try_init();
 
-    let vm = unsafe { JavaVM::from_raw(vm) }.unwrap();
-    let mut env = vm.get_env().unwrap();
-    register_view_class(
-        &mut env,
-        "org/linebender/android/viewdemo/DemoView",
-        new_view_peer,
-    );
+    let vm = unsafe { JavaVM::from_raw(vm) };
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        register_view_class(
+            env,
+            jni_str!(jni = jni, "org/linebender/android/viewdemo/DemoView"),
+            new_view_peer,
+        );
+        Ok(())
+    })
+    .unwrap();
     JNI_VERSION_1_6
 }

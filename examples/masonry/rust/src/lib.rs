@@ -5,14 +5,17 @@
 
 use android_view::{
     jni::{
-        JNIEnv, JavaVM,
+        self, EnvUnowned, JavaVM,
+        errors::ThrowRuntimeExAndDefault,
+        jni_str,
         sys::{JNI_VERSION_1_6, JavaVM as RawJavaVM, jint, jlong},
     },
     *,
 };
 use masonry::{
-    core::{ErasedAction, NewWidget, Properties, Widget, WidgetId},
-    properties::Padding,
+    core::{ErasedAction, NewWidget, PropertySet, Widget, WidgetId, WidgetTag},
+    layout::Length,
+    properties::{Padding, types::CrossAxisAlignment},
     theme::default_property_set,
     widgets::{Button, ButtonPress, Flex, Label, Portal, TextAction, TextArea, TextInput},
 };
@@ -20,7 +23,9 @@ use masonry_android::{AppDriver, DriverCtx};
 use std::{ffi::c_void, sync::Arc};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-const WIDGET_SPACING: f64 = 5.0;
+const TEXT_INPUT_TAG: WidgetTag<TextInput> = WidgetTag::named("text-input");
+const LIST_TAG: WidgetTag<Flex> = WidgetTag::named("list");
+const WIDGET_SPACING: Length = Length::const_px(5.0);
 
 struct Driver {
     next_task: String,
@@ -29,17 +34,13 @@ struct Driver {
 impl AppDriver for Driver {
     fn on_action(&mut self, ctx: &mut DriverCtx<'_>, _widget_id: WidgetId, action: ErasedAction) {
         if action.is::<ButtonPress>() {
-            ctx.render_root().edit_root_widget(|mut root| {
-                let mut portal = root.downcast::<Portal<Flex>>();
-                let mut flex = Portal::child_mut(&mut portal);
-                Flex::add_child(&mut flex, Label::new(self.next_task.clone()).with_auto_id());
-
-                let mut first_row = Flex::child_mut(&mut flex, 0).unwrap();
-                let mut first_row = first_row.downcast::<Flex>();
-                let mut text_input = Flex::child_mut(&mut first_row, 0).unwrap();
-                let mut text_input = text_input.downcast::<TextInput>();
+            let render_root = ctx.render_root();
+            render_root.edit_widget_with_tag(TEXT_INPUT_TAG, |mut text_input| {
                 let mut text_area = TextInput::text_mut(&mut text_input);
                 TextArea::reset_text(&mut text_area, "");
+            });
+            render_root.edit_widget_with_tag(LIST_TAG, |mut list| {
+                Flex::add_fixed(&mut list, Label::new(self.next_task.clone()).prepare());
             });
         } else if action.is::<TextAction>() {
             let action = action.downcast::<TextAction>().unwrap();
@@ -47,40 +48,46 @@ impl AppDriver for Driver {
                 TextAction::Changed(new_text) => {
                     self.next_task = new_text.clone();
                 }
-                TextAction::Entered(_) => {}
+                TextAction::Entered(_) | TextAction::Cancelled => {}
             }
         }
     }
 }
 
 fn make_widget_tree() -> impl Widget {
-    Portal::new(
-        Flex::column()
-            .with_child(NewWidget::new_with_props(
-                Flex::row()
-                    .with_flex_child(TextInput::new("").with_auto_id(), 1.0)
-                    .with_child(Button::new("Add task").with_auto_id()),
-                Properties::new().with(Padding::all(WIDGET_SPACING)),
-            ))
-            .with_spacer(WIDGET_SPACING)
-            .with_auto_id(),
-    )
+    let text_input = NewWidget::new(TextInput::new("")).with_tag(TEXT_INPUT_TAG);
+    let button = NewWidget::new(Button::with_text("Add task"));
+    let list = Flex::column().cross_axis_alignment(CrossAxisAlignment::Start);
+
+    Flex::column()
+        .with_fixed(
+            NewWidget::new(Flex::row().with(text_input, 1.0).with_fixed(button))
+                .with_props(PropertySet::new().with(Padding::all(WIDGET_SPACING))),
+        )
+        .with_fixed_spacer(WIDGET_SPACING)
+        .with(
+            NewWidget::new(Portal::new(NewWidget::new(list).with_tag(LIST_TAG))),
+            1.0,
+        )
 }
 
 extern "system" fn new_view_peer<'local>(
-    mut env: JNIEnv<'local>,
+    mut env: EnvUnowned<'local>,
     _view: View<'local>,
     context: Context<'local>,
 ) -> jlong {
-    masonry_android::new_view_peer(
-        &mut env,
-        &context,
-        NewWidget::new(make_widget_tree()).erased(),
-        Driver {
-            next_task: String::new(),
-        },
-        Arc::new(default_property_set()),
-    )
+    env.with_env(|env| -> jni::errors::Result<jlong> {
+        Ok(masonry_android::new_view_peer(
+            env,
+            &context,
+            NewWidget::new(make_widget_tree()).erased(),
+            Driver {
+                next_task: String::new(),
+            },
+            Arc::new(default_property_set()),
+        ))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
 }
 
 /// Symbol run at JNI load time.
@@ -97,12 +104,15 @@ pub unsafe extern "system" fn JNI_OnLoad(vm: *mut RawJavaVM, _: *mut c_void) -> 
         .with(tracing_android_trace::AndroidTraceLayer::new())
         .try_init();
 
-    let vm = unsafe { JavaVM::from_raw(vm) }.unwrap();
-    let mut env = vm.get_env().unwrap();
-    register_view_class(
-        &mut env,
-        "org/linebender/android/masonrydemo/DemoView",
-        new_view_peer,
-    );
+    let vm = unsafe { JavaVM::from_raw(vm) };
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        register_view_class(
+            env,
+            jni_str!(jni = jni, "org/linebender/android/masonrydemo/DemoView"),
+            new_view_peer,
+        );
+        Ok(())
+    })
+    .unwrap();
     JNI_VERSION_1_6
 }

@@ -1,17 +1,21 @@
 use std::sync::Once;
 
-use jni::{JNIEnv, objects::JObject, sys::{jfloat, jint}};
+use jni::{
+    Env, jni_sig, jni_str,
+    objects::JObject,
+    sys::{jfloat, jint},
+};
 
 #[repr(transparent)]
 pub struct Context<'local>(pub JObject<'local>);
 
 impl<'local> Context<'local> {
-    pub fn resources(&self, env: &mut JNIEnv<'local>) -> Resources<'local> {
+    pub fn resources(&self, env: &mut Env<'local>) -> Resources<'local> {
         Resources(
             env.call_method(
                 &self.0,
-                "getResources",
-                "()Landroid/content/res/Resources;",
+                jni_str!("getResources"),
+                jni_sig!("()Landroid/content/res/Resources;"),
                 &[],
             )
             .unwrap()
@@ -32,14 +36,14 @@ impl<'local> Context<'local> {
     /// be combined with other code that initializes `ndk-context`, which would panic.
     ///
     /// [`ndk-context`]: https://docs.rs/ndk-context
-    pub fn init_ndk_context(&self, env: &mut JNIEnv<'local>) {
+    pub fn init_ndk_context(&self, env: &mut Env<'local>) {
         static INIT: Once = Once::new();
         INIT.call_once(|| {
             let app_context = env
                 .call_method(
                     &self.0,
-                    "getApplicationContext",
-                    "()Landroid/content/Context;",
+                    jni_str!("getApplicationContext"),
+                    jni_sig!("()Landroid/content/Context;"),
                     &[],
                 )
                 .unwrap()
@@ -51,8 +55,8 @@ impl<'local> Context<'local> {
             // reference to the application context is leaked below, so it is never deleted.
             unsafe {
                 ndk_context::initialize_android_context(
-                    vm.get_java_vm_pointer().cast(),
-                    app_context.as_obj().as_raw().cast(),
+                    vm.get_raw().cast(),
+                    app_context.as_raw().cast(),
                 );
             }
             std::mem::forget(app_context);
@@ -67,8 +71,8 @@ pub struct Configuration<'local>(pub JObject<'local>);
 
 impl<'local> Configuration<'local> {
     /// The target screen density, in dots per inch.
-    pub fn density_dpi(&self, env: &mut JNIEnv<'local>) -> jint {
-        env.get_field(&self.0, "densityDpi", "I")
+    pub fn density_dpi(&self, env: &mut Env<'local>) -> jint {
+        env.get_field(&self.0, jni_str!("densityDpi"), jni_sig!("I"))
             .unwrap()
             .i()
             .unwrap()
@@ -79,12 +83,12 @@ impl<'local> Configuration<'local> {
 pub struct Resources<'local>(pub JObject<'local>);
 
 impl<'local> Resources<'local> {
-    pub fn display_metrics(&self, env: &mut JNIEnv<'local>) -> DisplayMetrics<'local> {
+    pub fn display_metrics(&self, env: &mut Env<'local>) -> DisplayMetrics<'local> {
         DisplayMetrics(
             env.call_method(
                 &self.0,
-                "getDisplayMetrics",
-                "()Landroid/util/DisplayMetrics;",
+                jni_str!("getDisplayMetrics"),
+                jni_sig!("()Landroid/util/DisplayMetrics;"),
                 &[],
             )
             .unwrap()
@@ -98,7 +102,10 @@ impl<'local> Resources<'local> {
 pub struct DisplayMetrics<'local>(pub JObject<'local>);
 
 impl<'local> DisplayMetrics<'local> {
-    pub fn density(&self, env: &mut JNIEnv<'local>) -> jfloat {
-        env.get_field(&self.0, "density", "F").unwrap().f().unwrap()
+    pub fn density(&self, env: &mut Env<'local>) -> jfloat {
+        env.get_field(&self.0, jni_str!("density"), jni_sig!("F"))
+            .unwrap()
+            .f()
+            .unwrap()
     }
 }
