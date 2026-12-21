@@ -1,4 +1,5 @@
-use jni::{Env, jni_sig, jni_str, objects::JObject};
+use crate::{sdk::android, util::sdk};
+use jni::{Env, objects::JObject};
 use ndk::native_window::NativeWindow;
 
 #[repr(transparent)]
@@ -16,15 +17,10 @@ pub struct SurfaceHolder<'local>(pub JObject<'local>);
 impl<'local> SurfaceHolder<'local> {
     pub fn surface(&self, env: &mut Env<'local>) -> Surface<'local> {
         Surface(
-            env.call_method(
-                &self.0,
-                jni_str!("getSurface"),
-                jni_sig!("()Landroid/view/Surface;"),
-                &[],
-            )
-            .unwrap()
-            .l()
-            .unwrap(),
+            sdk!(env, &self.0, android::view::SurfaceHolder)
+                .get_surface(env)
+                .unwrap()
+                .into(),
         )
     }
 }

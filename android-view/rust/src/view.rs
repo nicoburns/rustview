@@ -1,3 +1,4 @@
+use crate::{sdk::android, util::sdk};
 use jni::{
     Env, EnvUnowned, NativeMethod,
     descriptors::Desc,
@@ -103,9 +104,8 @@ impl<'local> View<'local> {
     }
 
     pub fn is_focused(&self, env: &mut Env<'local>) -> bool {
-        env.call_method(&self.0, jni_str!("isFocused"), jni_sig!("()Z"), &[])
-            .unwrap()
-            .z()
+        sdk!(env, &self.0, android::view::View)
+            .is_focused(env)
             .unwrap()
     }
 
@@ -124,15 +124,10 @@ impl<'local> View<'local> {
 
     pub fn context(&self, env: &mut Env<'local>) -> Context<'local> {
         Context(
-            env.call_method(
-                &self.0,
-                jni_str!("getContext"),
-                jni_sig!("()Landroid/content/Context;"),
-                &[],
-            )
-            .unwrap()
-            .l()
-            .unwrap(),
+            sdk!(env, &self.0, android::view::View)
+                .get_context(env)
+                .unwrap()
+                .into(),
         )
     }
 
@@ -142,15 +137,10 @@ impl<'local> View<'local> {
 
     pub fn window_token(&self, env: &mut Env<'local>) -> IBinder<'local> {
         IBinder(
-            env.call_method(
-                &self.0,
-                jni_str!("getWindowToken"),
-                jni_sig!("()Landroid/os/IBinder;"),
-                &[],
-            )
-            .unwrap()
-            .l()
-            .unwrap(),
+            sdk!(env, &self.0, android::view::View)
+                .get_window_token(env)
+                .unwrap()
+                .into(),
         )
     }
 }

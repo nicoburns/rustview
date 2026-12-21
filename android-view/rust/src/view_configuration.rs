@@ -2,7 +2,8 @@
 
 use jni::{Env, errors::Error, jni_sig, jni_str, objects::JObject, strings::JNIStr, sys::jint};
 
-use crate::util::sdk_int;
+use crate::sdk::android::{self, view::ViewConfiguration as SdkViewConfiguration};
+use crate::util::{sdk, sdk_int};
 
 /// A representation of Android `ViewConfiguration`.
 ///
@@ -62,139 +63,65 @@ impl ViewConfiguration {
     }
 
     fn try_new<'local>(view: &JObject<'local>, env: &mut Env<'local>) -> Result<Self, Error> {
-        const CL: &JNIStr = jni_str!("android/view/ViewConfiguration");
         // Only used from native code, so methods called on this must be listed in
         // `consumer-rules.pro` to stop R8 from removing them.
         const COMPAT_CL: &JNIStr = jni_str!("androidx/core/view/ViewConfigurationCompat");
 
-        let context = env
-            .call_method(
-                view,
-                jni_str!("getContext"),
-                jni_sig!("()Landroid/content/Context;"),
-                &[],
-            )?
-            .l()?;
+        let context = sdk!(env, view, android::view::View).get_context(env)?;
+        let vc = SdkViewConfiguration::get(env, &context)?;
+        let (vc_obj, context_obj): (&JObject, &JObject) = (vc.as_ref(), context.as_ref());
 
-        let vc = env
-            .call_static_method(
-                CL,
-                jni_str!("get"),
-                jni_sig!("(Landroid/content/Context;)Landroid/view/ViewConfiguration;"),
-                &[(&context).into()],
-            )?
-            .l()?;
-
-        let sdk_int = sdk_int(env);
+        let sdk_int = sdk_int();
 
         let multi_press_timeout = if sdk_int >= 31 {
-            env.call_static_method(CL, jni_str!("getMultiPressTimeout"), jni_sig!("()I"), &[])?
-                .i()?
+            SdkViewConfiguration::get_multi_press_timeout(env)?
         } else {
             // `ViewConfiguration.DEFAULT_MULTI_PRESS_TIMEOUT`
             300
         };
 
         let scaled_minimum_scaling_span = if sdk_int >= 29 {
-            env.call_method(
-                &vc,
-                jni_str!("getScaledMinimumScalingSpan"),
-                jni_sig!("()I"),
-                &[],
-            )?
-            .i()?
+            vc.get_scaled_minimum_scaling_span(env)?
         } else {
             platform_dimension_pixel_size(env, &context, "config_minScalingSpan")?
         };
 
         Ok(Self {
-            double_tap_timeout: env
-                .call_static_method(CL, jni_str!("getDoubleTapTimeout"), jni_sig!("()I"), &[])?
-                .i()?,
-            long_press_timeout: env
-                .call_static_method(CL, jni_str!("getLongPressTimeout"), jni_sig!("()I"), &[])?
-                .i()?,
+            double_tap_timeout: SdkViewConfiguration::get_double_tap_timeout(env)?,
+            long_press_timeout: SdkViewConfiguration::get_long_press_timeout(env)?,
             multi_press_timeout,
-            scaled_double_tap_slop: env
-                .call_method(
-                    &vc,
-                    jni_str!("getScaledDoubleTapSlop"),
-                    jni_sig!("()I"),
-                    &[],
-                )?
-                .i()?,
+            scaled_double_tap_slop: vc.get_scaled_double_tap_slop(env)?,
             scaled_horizontal_scroll_factor: env
                 .call_static_method(
                     COMPAT_CL,
                     jni_str!("getScaledHorizontalScrollFactor"),
                     jni_sig!("(Landroid/view/ViewConfiguration;Landroid/content/Context;)F"),
-                    &[(&vc).into(), (&context).into()],
+                    &[vc_obj.into(), context_obj.into()],
                 )?
                 .f()?,
-            scaled_maximum_fling_velocity: env
-                .call_method(
-                    &vc,
-                    jni_str!("getScaledMaximumFlingVelocity"),
-                    jni_sig!("()I"),
-                    &[],
-                )?
-                .i()?,
-            scaled_minimum_fling_velocity: env
-                .call_method(
-                    &vc,
-                    jni_str!("getScaledMinimumFlingVelocity"),
-                    jni_sig!("()I"),
-                    &[],
-                )?
-                .i()?,
+            scaled_maximum_fling_velocity: vc.get_scaled_maximum_fling_velocity(env)?,
+            scaled_minimum_fling_velocity: vc.get_scaled_minimum_fling_velocity(env)?,
             scaled_minimum_scaling_span,
-            scaled_paging_touch_slop: env
-                .call_method(
-                    &vc,
-                    jni_str!("getScaledPagingTouchSlop"),
-                    jni_sig!("()I"),
-                    &[],
-                )?
-                .i()?,
-            scaled_scroll_bar_size: env
-                .call_method(
-                    &vc,
-                    jni_str!("getScaledScrollBarSize"),
-                    jni_sig!("()I"),
-                    &[],
-                )?
-                .i()?,
+            scaled_paging_touch_slop: vc.get_scaled_paging_touch_slop(env)?,
+            scaled_scroll_bar_size: vc.get_scaled_scroll_bar_size(env)?,
             scaled_vertical_scroll_factor: env
                 .call_static_method(
                     COMPAT_CL,
                     jni_str!("getScaledVerticalScrollFactor"),
                     jni_sig!("(Landroid/view/ViewConfiguration;Landroid/content/Context;)F"),
-                    &[(&vc).into(), (&context).into()],
+                    &[vc_obj.into(), context_obj.into()],
                 )?
                 .f()?,
-            scroll_bar_fade_duration: env
-                .call_static_method(
-                    CL,
-                    jni_str!("getScrollBarFadeDuration"),
-                    jni_sig!("()I"),
-                    &[],
-                )?
-                .i()?,
-            scroll_default_delay: env
-                .call_static_method(CL, jni_str!("getScrollDefaultDelay"), jni_sig!("()I"), &[])?
-                .i()?,
-            scroll_friction: env
-                .call_static_method(CL, jni_str!("getScrollFriction"), jni_sig!("()F"), &[])?
-                .f()?,
-            tap_timeout: env
-                .call_static_method(CL, jni_str!("getTapTimeout"), jni_sig!("()I"), &[])?
-                .i()?,
+            scroll_bar_fade_duration: SdkViewConfiguration::get_scroll_bar_fade_duration(env)?,
+            scroll_default_delay: SdkViewConfiguration::get_scroll_default_delay(env)?,
+            scroll_friction: SdkViewConfiguration::get_scroll_friction(env)?,
+            tap_timeout: SdkViewConfiguration::get_tap_timeout(env)?,
             should_show_menu_shortcuts_when_keyboard_present: env
                 .call_static_method(
                     COMPAT_CL,
                     jni_str!("shouldShowMenuShortcutsWhenKeyboardPresent"),
                     jni_sig!("(Landroid/view/ViewConfiguration;Landroid/content/Context;)Z"),
-                    &[(&vc).into(), (&context).into()],
+                    &[vc_obj.into(), context_obj.into()],
                 )?
                 .z()?,
         })
@@ -205,36 +132,16 @@ impl ViewConfiguration {
 /// platform doesn't define it.
 fn platform_dimension_pixel_size<'local>(
     env: &mut Env<'local>,
-    context: &JObject<'local>,
+    context: &android::content::Context<'local>,
     name: &str,
 ) -> Result<jint, Error> {
-    let resources = env
-        .call_method(
-            context,
-            jni_str!("getResources"),
-            jni_sig!("()Landroid/content/res/Resources;"),
-            &[],
-        )?
-        .l()?;
+    let resources = context.get_resources(env)?;
     let name = env.new_string(name)?;
     let def_type = env.new_string("dimen")?;
     let def_package = env.new_string("android")?;
-    let id = env
-        .call_method(
-            &resources,
-            jni_str!("getIdentifier"),
-            jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I"),
-            &[(&name).into(), (&def_type).into(), (&def_package).into()],
-        )?
-        .i()?;
+    let id = resources.get_identifier(env, &name, &def_type, &def_package)?;
     if id == 0 {
         return Ok(0);
     }
-    env.call_method(
-        &resources,
-        jni_str!("getDimensionPixelSize"),
-        jni_sig!("(I)I"),
-        &[id.into()],
-    )?
-    .i()
+    resources.get_dimension_pixel_size(env, id)
 }

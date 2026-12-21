@@ -1,3 +1,4 @@
+use crate::{sdk::android, util::sdk};
 use jni::{
     Env, EnvUnowned, jni_sig, jni_str,
     objects::{JObject, JString},
@@ -65,15 +66,9 @@ pub struct InputMethodManager<'local>(pub JObject<'local>);
 
 impl<'local> InputMethodManager<'local> {
     pub fn show_soft_input(&self, env: &mut Env<'local>, view: &View<'local>, flags: jint) -> bool {
-        env.call_method(
-            &self.0,
-            jni_str!("showSoftInput"),
-            jni_sig!("(Landroid/view/View;I)Z"),
-            &[(&view.0).into(), flags.into()],
-        )
-        .unwrap()
-        .z()
-        .unwrap()
+        sdk!(env, &self.0, android::view::inputmethod::InputMethodManager)
+            .show_soft_input(env, &*sdk!(env, &view.0, android::view::View), flags)
+            .unwrap()
     }
 
     pub fn hide_soft_input_from_window(
@@ -82,27 +77,19 @@ impl<'local> InputMethodManager<'local> {
         window_token: &IBinder<'local>,
         flags: jint,
     ) -> bool {
-        env.call_method(
-            &self.0,
-            jni_str!("hideSoftInputFromWindow"),
-            jni_sig!("(Landroid/os/IBinder;I)Z"),
-            &[(&window_token.0).into(), flags.into()],
-        )
-        .unwrap()
-        .z()
-        .unwrap()
+        sdk!(env, &self.0, android::view::inputmethod::InputMethodManager)
+            .hide_soft_input_from_window(
+                env,
+                &*sdk!(env, &window_token.0, android::os::IBinder),
+                flags,
+            )
+            .unwrap()
     }
 
     pub fn restart_input(&self, env: &mut Env<'local>, view: &View<'local>) {
-        env.call_method(
-            &self.0,
-            jni_str!("restartInput"),
-            jni_sig!("(Landroid/view/View;)V"),
-            &[(&view.0).into()],
-        )
-        .unwrap()
-        .v()
-        .unwrap();
+        sdk!(env, &self.0, android::view::inputmethod::InputMethodManager)
+            .restart_input(env, &*sdk!(env, &view.0, android::view::View))
+            .unwrap();
     }
 
     pub fn update_selection(
@@ -114,21 +101,16 @@ impl<'local> InputMethodManager<'local> {
         candidates_start: jint,
         candidates_end: jint,
     ) {
-        env.call_method(
-            &self.0,
-            jni_str!("updateSelection"),
-            jni_sig!("(Landroid/view/View;IIII)V"),
-            &[
-                (&view.0).into(),
-                sel_start.into(),
-                sel_end.into(),
-                candidates_start.into(),
-                candidates_end.into(),
-            ],
-        )
-        .unwrap()
-        .v()
-        .unwrap();
+        sdk!(env, &self.0, android::view::inputmethod::InputMethodManager)
+            .update_selection(
+                env,
+                &*sdk!(env, &view.0, android::view::View),
+                sel_start,
+                sel_end,
+                candidates_start,
+                candidates_end,
+            )
+            .unwrap();
     }
 }
 
@@ -549,17 +531,6 @@ pub(crate) extern "system" fn close_input_connection<'local>(
 
 pub fn caps_mode(env: &mut Env, text: &str, off: usize, req_modes: u32) -> u32 {
     let text = env.new_string(text).unwrap();
-    env.call_static_method(
-        jni_str!("android/text/TextUtils"),
-        jni_str!("getCapsMode"),
-        jni_sig!("(Ljava/lang/CharSequence;II)I"),
-        &[
-            (&text).into(),
-            (off as jint).into(),
-            (req_modes as jint).into(),
-        ],
-    )
-    .unwrap()
-    .i()
-    .unwrap() as u32
+    android::text::TextUtils::get_caps_mode(env, &text, off as jint, req_modes as jint).unwrap()
+        as u32
 }
