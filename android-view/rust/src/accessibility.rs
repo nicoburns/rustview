@@ -1,14 +1,19 @@
 use jni::{
-    EnvUnowned,
+    Env,
+    errors::Result,
     objects::JObject,
     sys::{jboolean, jint, jlong},
 };
 
-use crate::{bundle::*, callback_ctx::*, view::*};
+use crate::{bundle::*, callback_ctx::*, util::impl_reference, view::*};
 
-#[derive(Default)]
 #[repr(transparent)]
 pub struct AccessibilityNodeInfo<'local>(pub JObject<'local>);
+
+impl_reference!(
+    AccessibilityNodeInfo,
+    "android.view.accessibility.AccessibilityNodeInfo"
+);
 
 #[allow(unused_variables)]
 pub trait AccessibilityNodeProvider {
@@ -34,11 +39,11 @@ pub trait AccessibilityNodeProvider {
 }
 
 fn with_accessibility_node_provider<'local, F, T: Default>(
-    env: EnvUnowned<'local>,
+    env: &mut Env<'local>,
     view: View<'local>,
     id: jlong,
     f: F,
-) -> T
+) -> Result<T>
 where
     F: FnOnce(&mut CallbackCtx<'_, 'local>, &mut dyn AccessibilityNodeProvider) -> T,
 {
@@ -50,42 +55,42 @@ where
     })
 }
 
-pub(crate) extern "system" fn has_accessibility_node_provider<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn has_accessibility_node_provider_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
-) -> jboolean {
+) -> Result<jboolean> {
     with_accessibility_node_provider(env, view, peer, |_ctx, _anp| true)
 }
 
-pub(crate) extern "system" fn create_accessibility_node_info<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn create_accessibility_node_info_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     virtual_view_id: jint,
-) -> AccessibilityNodeInfo<'local> {
+) -> Result<AccessibilityNodeInfo<'local>> {
     with_accessibility_node_provider(env, view, peer, |ctx, anp| {
         anp.create_accessibility_node_info(ctx, virtual_view_id)
     })
 }
 
-pub(crate) extern "system" fn accessibility_find_focus<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn accessibility_find_focus_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     focus_type: jint,
-) -> AccessibilityNodeInfo<'local> {
+) -> Result<AccessibilityNodeInfo<'local>> {
     with_accessibility_node_provider(env, view, peer, |ctx, anp| anp.find_focus(ctx, focus_type))
 }
 
-pub(crate) extern "system" fn perform_accessibility_action<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn perform_accessibility_action_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     virtual_view_id: jint,
     action: jint,
     arguments: Bundle<'local>,
-) -> jboolean {
+) -> Result<jboolean> {
     with_accessibility_node_provider(env, view, peer, |ctx, anp| {
         anp.perform_action(ctx, virtual_view_id, action, &arguments)
     })

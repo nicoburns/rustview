@@ -18,3 +18,64 @@ pub(crate) fn sdk_int(env: &mut Env<'_>) -> jint {
         .unwrap()
     })
 }
+
+/// Implement `Reference` for a `#[repr(transparent)]` wrapper around a `JObject`, so that it can
+/// be used in the signature of a `native_method!`.
+macro_rules! impl_reference {
+    ($name:ident, $class:literal) => {
+        impl Default for $name<'_> {
+            fn default() -> Self {
+                Self(jni::objects::JObject::null())
+            }
+        }
+
+        impl<'local> AsRef<jni::objects::JObject<'local>> for $name<'local> {
+            fn as_ref(&self) -> &jni::objects::JObject<'local> {
+                &self.0
+            }
+        }
+
+        impl<'local> From<$name<'local>> for jni::objects::JObject<'local> {
+            fn from(value: $name<'local>) -> Self {
+                value.0
+            }
+        }
+
+        // SAFETY: `Kind` and `GlobalKind` are transparent wrappers around `JObject`,
+        // and don't implement `Drop`.
+        unsafe impl jni::refs::Reference for $name<'_> {
+            type Kind<'local> = $name<'local>;
+            type GlobalKind = $name<'static>;
+
+            fn as_raw(&self) -> jni::sys::jobject {
+                self.0.as_raw()
+            }
+
+            fn class_name() -> std::borrow::Cow<'static, jni::strings::JNIStr> {
+                std::borrow::Cow::Borrowed(jni::jni_str!($class))
+            }
+
+            fn lookup_class<'caller>(
+                env: &jni::Env<'_>,
+                loader_context: &jni::refs::LoaderContext,
+            ) -> jni::errors::Result<
+                impl std::ops::Deref<Target = jni::objects::Global<jni::objects::JClass<'static>>>
+                + 'caller,
+            > {
+                static CLASS: std::sync::OnceLock<
+                    jni::objects::Global<jni::objects::JClass<'static>>,
+                > = std::sync::OnceLock::new();
+                if CLASS.get().is_none() {
+                    // Don't hold a lock while loading the class, as that can run Java code.
+                    let class = env.with_local_frame(4, |env| {
+                        let class = loader_context.load_class_for_type::<Self>(env, false)?;
+                        env.new_global_ref(&class)
+                    })?;
+                    let _ = CLASS.set(class);
+                }
+                Ok(CLASS.get().unwrap())
+            }
+        }
+    };
+}
+pub(crate) use impl_reference;
