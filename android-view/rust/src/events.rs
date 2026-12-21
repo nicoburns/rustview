@@ -15,7 +15,7 @@ use ui_events::{
     pointer::{ContactGeometry, PointerEvent, PointerId, PointerState, PointerUpdate},
 };
 
-use crate::ViewConfiguration;
+use crate::{ViewConfiguration, util::sdk_int};
 
 #[repr(transparent)]
 pub struct KeyEvent<'local>(pub JObject<'local>);
@@ -209,14 +209,33 @@ impl<'local> MotionEvent<'local> {
             .unwrap()
     }
 
+    /// The event time in nanoseconds.
+    ///
+    /// This only has millisecond precision before API level 34.
     pub fn event_time_nanos(&self, env: &mut JNIEnv<'local>) -> jlong {
+        if sdk_int(env) < 34 {
+            return self.event_time(env) * 1_000_000;
+        }
         env.call_method(&self.0, "getEventTimeNanos", "()J", &[])
             .unwrap()
             .j()
             .unwrap()
     }
 
+    pub fn historical_event_time(&self, env: &mut JNIEnv<'local>, pos: i32) -> jlong {
+        env.call_method(&self.0, "getHistoricalEventTime", "(I)J", &[pos.into()])
+            .unwrap()
+            .j()
+            .unwrap()
+    }
+
+    /// The time of a historical movement in nanoseconds.
+    ///
+    /// This only has millisecond precision before API level 34.
     pub fn historical_event_time_nanos(&self, env: &mut JNIEnv<'local>, pos: i32) -> jlong {
+        if sdk_int(env) < 34 {
+            return self.historical_event_time(env, pos) * 1_000_000;
+        }
         env.call_method(
             &self.0,
             "getHistoricalEventTimeNanos",

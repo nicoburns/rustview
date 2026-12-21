@@ -7,3 +7,10 @@
     void postWakeUp();
     void removeWakeUpCallbacks();
 }
+
+# Called from native code by `ViewConfiguration` in the android-view crate.
+-keep class androidx.core.view.ViewConfigurationCompat {
+    public static float getScaledHorizontalScrollFactor(android.view.ViewConfiguration, android.content.Context);
+    public static float getScaledVerticalScrollFactor(android.view.ViewConfiguration, android.content.Context);
+    public static boolean shouldShowMenuShortcutsWhenKeyboardPresent(android.view.ViewConfiguration, android.content.Context);
+}
