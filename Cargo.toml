@@ -1,6 +1,8 @@
 [workspace]
 members = [
     "android-view/rust",
+    "winit-android-view",
+    "examples/winit_demo/rust",
     "examples/vello_editor/rust",
     "examples/masonry/rust",
     "examples/masonry/masonry-android",
@@ -9,6 +11,7 @@ resolver = "3"
 
 [workspace.dependencies]
 android-view = { path = "./android-view/rust" }
+winit-android-view = { path = "./winit-android-view" }
 masonry_android = { path = "./examples/masonry/masonry-android" }
 
 [profile.dev]

@@ -1,0 +1,21 @@
+[package]
+name = "winit-android-view"
+version = "0.1.0"
+edition = "2024"
+description = "A winit backend that runs inside an Android `View` implemented with `android-view`"
+license = "Apache-2.0 OR MIT"
+
+[features]
+default = ["ndk-context"]
+# Initialize the `ndk-context` crate's process-wide Android context when the first event loop
+# is created, as `android-activity` does. Disable this if something else in the process
+# initializes it.
+ndk-context = []
+
+[dependencies]
+android-view = { workspace = true }
+dpi = "0.1.2"
+log = "0.4"
+rwh_06 = { package = "raw-window-handle", version = "0.6", features = ["std"] }
+smol_str = "0.3"
+winit-core = "=0.31.0-beta.5"

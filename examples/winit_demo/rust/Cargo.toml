@@ -1,0 +1,18 @@
+[package]
+name = "android-view-winit-demo"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "main"
+crate-type = ["cdylib"]
+
+[dependencies]
+android-view = { workspace = true }
+winit-android-view = { workspace = true }
+winit-core = "=0.31.0-beta.5"
+softbuffer = { version = "0.4.8", default-features = false }
+font8x8 = "0.3.1"
+log = "0.4"
+android_logger = "0.15"

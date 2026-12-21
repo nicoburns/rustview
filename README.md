@@ -44,3 +44,15 @@ adb shell run-as org.linebender.android.masonrydemo logcat -v color
 ## Open questions
 
 * Do we need to be able to handle the view being reattached to a window after it has been detached? If not, then `onDetachedFromWindow` is the logical place to sever the connection between Java and native.
+
+## winit backend
+
+`winit-android-view` is a `winit-core` backend that drives a winit `ApplicationHandler` from a `RustView`, on Android's UI thread. To build and run its demo on an x86_64 emulator:
+
+```bash
+cargo ndk -t x86_64 -o examples/winit_demo/java/src/main/jniLibs/ build -rp android-view-winit-demo
+./gradlew :winit_demo:assembleDebug
+adb install -r examples/winit_demo/java/build/outputs/apk/debug/winit_demo-debug.apk
+adb shell am start -n org.linebender.android.winitdemo/.DemoActivity
+adb logcat -s winit-demo
+```
