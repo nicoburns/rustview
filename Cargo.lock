@@ -2314,6 +2314,7 @@ version = "0.1.0"
 dependencies = [
  "android-view",
  "dpi",
+ "libc",
  "log",
  "raw-window-handle",
  "smol_str",

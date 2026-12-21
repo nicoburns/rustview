@@ -47,7 +47,7 @@ adb shell run-as org.linebender.android.masonrydemo logcat -v color
 
 ## winit backend
 
-`winit-android-view` is a `winit-core` backend that drives a winit `ApplicationHandler` from a `RustView`, on Android's UI thread. To build and run its demo on an x86_64 emulator:
+`winit-android-view` is a `winit-core` backend that drives a winit `ApplicationHandler` from a `RustView`, on Android's UI thread. Applications put a `WinitView` in their activity and write an ordinary `main`; they need no JNI code. To build and run its demo on an x86_64 emulator:
 
 ```bash
 cargo ndk -t x86_64 -o examples/winit_demo/java/src/main/jniLibs/ build -rp android-view-winit-demo

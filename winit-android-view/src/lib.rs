@@ -11,19 +11,26 @@
 //!
 //! # Usage
 //!
-//! In the native `newViewPeer` method of your `RustView` subclass:
+//! Put a `WinitView` (a class in the `RustView` Java library, or your own subclass of it) in an
+//! activity that has loaded your native library. Creating the view calls your `main`, which
+//! takes the view's event loop and registers the application:
 //!
 //! ```ignore
-//! extern "system" fn new_view_peer<'local>(
-//!     mut env: JNIEnv<'local>,
-//!     view: View<'local>,
-//!     context: Context<'local>,
-//! ) -> jlong {
-//!     let event_loop = EventLoop::new(&mut env, &view, &context);
-//!     // `event_loop.create_proxy()` etc. can be used here.
-//!     event_loop.register_app(Plain(MyApp::default()))
+//! fn main() {
+//!     let event_loop = winit_android_view::EventLoop::current().unwrap();
+//!     // `run_app` registers the application and returns.
+//!     event_loop.run_app(Box::new(MyApp::default())).unwrap();
 //! }
+//!
+//! // Only in a `cdylib`, which has no `main` of its own:
+//! winit_android_view::android_view_main!(main);
 //! ```
+//!
+//! `main` runs once per view, so again when the activity is recreated: process-wide setup in
+//! it must tolerate being repeated.
+//!
+//! To bind a `RustView` subclass yourself instead, create the loop with [`EventLoop::new`] in
+//! its native `newViewPeer` and return [`EventLoop::register_app`]'s result.
 //!
 //! # How winit's model maps onto a view
 //!
@@ -46,6 +53,7 @@
 
 #![cfg(target_os = "android")]
 
+mod entry;
 mod event_loop;
 mod keycodes;
 mod window;

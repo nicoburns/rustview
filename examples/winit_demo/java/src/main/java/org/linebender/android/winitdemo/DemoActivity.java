@@ -5,6 +5,8 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.FrameLayout;
 
+import org.linebender.android.rustview.WinitView;
+
 public final class DemoActivity extends Activity {
     static {
          System.loadLibrary("main");
@@ -13,7 +15,7 @@ public final class DemoActivity extends Activity {
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
-        View view = new DemoView(this);
+        View view = new WinitView(this);
         view.setLayoutParams(
                 new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT,

@@ -1,18 +1,14 @@
 //! A plain winit `ApplicationHandler`, rendered with softbuffer, running inside a `RustView`
 //! through `winit-android-view`.
 //!
-//! Nothing in `App` is Android-specific: all of the glue is in `new_view_peer` and `JNI_OnLoad`
-//! at the bottom of this file.
+//! Nothing in `App` is Android-specific, and there is no JNI here: the Java `WinitView` calls
+//! `main`, at the bottom of this file.
 
-use std::ffi::c_void;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use android_view::jni::sys::{JNI_VERSION_1_6, JavaVM, jint, jlong};
-use android_view::jni::{JNIEnv, JavaVM as JniJavaVM};
-use android_view::{Context, View, register_view_class};
 use font8x8::UnicodeFonts;
 use winit_android_view::{EventLoop, Plain};
 use winit_core::application::ApplicationHandler;
@@ -394,30 +390,17 @@ impl Canvas<'_> {
     }
 }
 
-extern "system" fn new_view_peer<'local>(
-    mut env: JNIEnv<'local>,
-    view: View<'local>,
-    context: Context<'local>,
-) -> jlong {
-    let event_loop = EventLoop::new(&mut env, &view, &context);
-    let app = App::new(event_loop.create_proxy());
-    // Register and return: `App` is driven from the view's callbacks on the UI thread.
-    event_loop.register_app(Plain(app))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _: *mut c_void) -> jint {
+fn main() {
     android_logger::init_once(
         android_logger::Config::default()
             .with_max_level(log::LevelFilter::Debug)
             .with_tag("winit-demo"),
     );
-    let vm = unsafe { JniJavaVM::from_raw(vm) }.unwrap();
-    let mut env = vm.get_env().unwrap();
-    register_view_class(
-        &mut env,
-        "org/linebender/android/winitdemo/DemoView",
-        new_view_peer,
-    );
-    JNI_VERSION_1_6
+    // `WinitView` installs the view's event loop before calling `main`.
+    let event_loop = EventLoop::current().expect("main was not called by a WinitView");
+    let app = App::new(event_loop.create_proxy());
+    // Register and return: `App` is driven from the view's callbacks on the UI thread.
+    event_loop.register_app(Plain(app));
 }
+
+winit_android_view::android_view_main!(main);
