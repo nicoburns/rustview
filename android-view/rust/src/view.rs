@@ -3,7 +3,7 @@ use jni::{
     descriptors::Desc,
     errors::Result,
     jni_sig, jni_str, native_method,
-    objects::{JClass, JIntArray, JObject},
+    objects::{JClass, JIntArray},
     sys::{jboolean, jint, jlong},
 };
 use ndk::event::Keycode;
@@ -22,13 +22,10 @@ use std::{
 
 use crate::{
     accessibility::*, binder::*, bundle::*, callback_ctx::*, context::*, events::*, graphics::*,
-    handle::*, ime::*, surface::*, util::impl_reference, view_configuration::*,
+    handle::*, ime::*, surface::*, util::java_wrapper, view_configuration::*,
 };
 
-#[repr(transparent)]
-pub struct View<'local>(pub JObject<'local>);
-
-impl_reference!(View, "android.view.View");
+java_wrapper!(pub struct View, "android.view.View");
 
 impl<'local> View<'local> {
     pub fn post_frame_callback(&self, env: &mut Env<'local>) {

@@ -7,7 +7,7 @@ use jni::{
 };
 use std::borrow::Cow;
 
-use crate::{binder::*, callback_ctx::*, events::KeyEvent, util::impl_reference, view::*};
+use crate::{binder::*, callback_ctx::*, events::KeyEvent, util::java_wrapper, view::*};
 
 pub const INPUT_TYPE_MASK_CLASS: u32 = 0x0000000f;
 pub const INPUT_TYPE_MASK_VARIATION: u32 = 0x00000ff0;
@@ -134,10 +134,7 @@ impl<'local> InputMethodManager<'local> {
     }
 }
 
-#[repr(transparent)]
-pub struct EditorInfo<'local>(pub JObject<'local>);
-
-impl_reference!(EditorInfo, "android.view.inputmethod.EditorInfo");
+java_wrapper!(pub struct EditorInfo, "android.view.inputmethod.EditorInfo");
 
 impl<'local> EditorInfo<'local> {
     pub fn set_input_type(&self, env: &mut Env<'local>, value: u32) {

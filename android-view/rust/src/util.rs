@@ -19,10 +19,17 @@ pub(crate) fn sdk_int(env: &mut Env<'_>) -> jint {
     })
 }
 
-/// Implement `Reference` for a `#[repr(transparent)]` wrapper around a `JObject`, so that it can
-/// be used in the signature of a `native_method!`.
-macro_rules! impl_reference {
-    ($name:ident, $class:literal) => {
+/// Define a wrapper around a `JObject` that implements `Reference`, so that it can be used in the
+/// signature of a `native_method!`.
+///
+/// This defines the struct itself to guarantee that it is `#[repr(transparent)]`, which
+/// `Reference` requires for soundness.
+macro_rules! java_wrapper {
+    ($(#[$attr:meta])* $vis:vis struct $name:ident, $class:literal) => {
+        $(#[$attr])*
+        #[repr(transparent)]
+        $vis struct $name<'local>(pub jni::objects::JObject<'local>);
+
         impl Default for $name<'_> {
             fn default() -> Self {
                 Self(jni::objects::JObject::null())
@@ -41,8 +48,9 @@ macro_rules! impl_reference {
             }
         }
 
-        // SAFETY: `Kind` and `GlobalKind` are transparent wrappers around `JObject`,
-        // and don't implement `Drop`.
+        // SAFETY: `Kind` and `GlobalKind` are the struct defined above, which is a transparent
+        // wrapper around `JObject`. It can't implement `Drop`, as the `From` impl above moves
+        // out of its field.
         unsafe impl jni::refs::Reference for $name<'_> {
             type Kind<'local> = $name<'local>;
             type GlobalKind = $name<'static>;
@@ -78,4 +86,4 @@ macro_rules! impl_reference {
         }
     };
 }
-pub(crate) use impl_reference;
+pub(crate) use java_wrapper;

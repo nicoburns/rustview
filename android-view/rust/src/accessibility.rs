@@ -1,19 +1,12 @@
 use jni::{
     Env,
     errors::Result,
-    objects::JObject,
     sys::{jboolean, jint, jlong},
 };
 
-use crate::{bundle::*, callback_ctx::*, util::impl_reference, view::*};
+use crate::{bundle::*, callback_ctx::*, util::java_wrapper, view::*};
 
-#[repr(transparent)]
-pub struct AccessibilityNodeInfo<'local>(pub JObject<'local>);
-
-impl_reference!(
-    AccessibilityNodeInfo,
-    "android.view.accessibility.AccessibilityNodeInfo"
-);
+java_wrapper!(pub struct AccessibilityNodeInfo, "android.view.accessibility.AccessibilityNodeInfo");
 
 #[allow(unused_variables)]
 pub trait AccessibilityNodeProvider {
