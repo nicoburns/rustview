@@ -22,7 +22,7 @@
 //!     event_loop.run_app(Box::new(MyApp::default())).unwrap();
 //! }
 //!
-//! // Only in a `cdylib`, which has no `main` of its own:
+//! // Needed in a `cdylib`, which has no `main` of its own; optional in a binary:
 //! winit_android_view::android_view_main!(main);
 //! ```
 //!

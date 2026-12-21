@@ -8,7 +8,10 @@ use android_view::{Context, View, register_view_natives};
 
 use crate::EventLoop;
 
-type Main = unsafe extern "C" fn(c_int, *const *const c_char) -> c_int;
+/// The entry point exported by [`android_view_main!`](crate::android_view_main).
+const ENTRY: &CStr = c"winit_android_view_main";
+/// The C `main` of an application built as a binary.
+const MAIN: &CStr = c"main";
 
 /// `WinitView.newViewPeer`: creates the view's event loop and runs the application's `main`.
 ///
@@ -20,48 +23,54 @@ pub extern "system" fn Java_org_linebender_android_rustview_WinitView_newViewPee
     context: Context<'local>,
 ) -> jlong {
     register_view_natives(&mut env);
-    let main = find_main().expect(
-        "WinitView needs the native library to export `main`: build the application as a binary \
-         with `dx`, or use `winit_android_view::android_view_main!` in a `cdylib`",
-    );
+    let (entry, main) = (find_symbol(ENTRY), find_symbol(MAIN));
     EventLoop::with_current(&mut env, &view, &context, || {
-        // SAFETY: `main` has the C `main` signature, and does not need arguments.
-        unsafe { main(0, std::ptr::null()) };
+        if !entry.is_null() {
+            // SAFETY: `android_view_main!` exports this symbol as an `extern "C" fn()`.
+            let entry: unsafe extern "C" fn() = unsafe { std::mem::transmute(entry) };
+            unsafe { entry() };
+        } else if !main.is_null() {
+            // SAFETY: `main` has the C `main` signature, and does not need arguments.
+            let main: unsafe extern "C" fn(c_int, *const *const c_char) -> c_int =
+                unsafe { std::mem::transmute(main) };
+            unsafe { main(0, std::ptr::null()) };
+        } else {
+            panic!(
+                "WinitView found no entry point in the native library: use \
+                 `winit_android_view::android_view_main!`, or build the application as a binary"
+            );
+        }
     })
 }
 
-/// Looks up `main` in the library this crate is linked into.
+/// Looks up `name` in the library this crate is linked into.
 ///
-/// This is a run-time lookup rather than a link-time reference so that libraries which only
-/// create event loops themselves (with [`EventLoop::new`]) do not need a `main`.
-fn find_main() -> Option<Main> {
-    const NAME: &CStr = c"main";
+/// The entry point is found at run time rather than referenced at link time so that libraries
+/// which only create event loops themselves (with [`EventLoop::new`]) do not need one.
+fn find_symbol(name: &CStr) -> *mut c_void {
     // SAFETY: `dladdr` and `dlopen` are given valid pointers, and `dlopen` with `RTLD_NOLOAD`
     // only takes a handle to this, already loaded, library.
-    let symbol = unsafe {
+    unsafe {
         let mut info: libc::Dl_info = std::mem::zeroed();
-        let this = find_main as *const c_void;
-        let mut symbol = std::ptr::null_mut();
+        let this = find_symbol as *const c_void;
         if libc::dladdr(this, &mut info) != 0 && !info.dli_fname.is_null() {
             let library = libc::dlopen(info.dli_fname, libc::RTLD_NOW | libc::RTLD_NOLOAD);
             if !library.is_null() {
-                symbol = libc::dlsym(library, NAME.as_ptr());
+                let symbol = libc::dlsym(library, name.as_ptr());
+                if !symbol.is_null() {
+                    return symbol;
+                }
             }
         }
-        if symbol.is_null() {
-            symbol = libc::dlsym(libc::RTLD_DEFAULT, NAME.as_ptr());
-        }
-        symbol
-    };
-    // SAFETY: a non-null `main` symbol is a function with the C `main` signature.
-    (!symbol.is_null()).then(|| unsafe { std::mem::transmute::<*mut c_void, Main>(symbol) })
+        libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr())
+    }
 }
 
-/// Exports `$main` as the entry point that the Java `WinitView` class calls, for applications
-/// built as a `cdylib` (with `cargo ndk`, for example).
+/// Exports `$main` as the entry point that the Java `WinitView` class calls.
 ///
-/// Applications built as a binary (with `dx`, for example) do not need this: their ordinary
-/// `fn main()` is the entry point.
+/// This is needed by applications built as a `cdylib` (with `cargo ndk`, for example).
+/// Applications built as a binary (with `dx`, for example) do not need it, because their
+/// ordinary `fn main()` is used when there is no exported entry point.
 ///
 /// ```ignore
 /// fn main() {
@@ -75,13 +84,9 @@ fn find_main() -> Option<Main> {
 macro_rules! android_view_main {
     ($main:path) => {
         const _: () = {
-            #[unsafe(export_name = "main")]
-            pub extern "C" fn __winit_android_view_main(
-                _: ::core::ffi::c_int,
-                _: *const *const ::core::ffi::c_char,
-            ) -> ::core::ffi::c_int {
+            #[unsafe(no_mangle)]
+            pub extern "C" fn winit_android_view_main() {
                 $main();
-                0
             }
         };
     };
