@@ -21,6 +21,8 @@ mod handle;
 pub use handle::*;
 mod ime;
 pub use ime::*;
+mod insets;
+pub use insets::*;
 mod surface;
 pub use surface::*;
 mod util;

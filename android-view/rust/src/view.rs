@@ -22,7 +22,7 @@ use std::{
 
 use crate::{
     accessibility::*, binder::*, callback_ctx::*, context::*, events::*, graphics::*, handle::*,
-    ime::*, surface::*, view_configuration::*,
+    ime::*, insets::*, surface::*, view_configuration::*,
 };
 
 #[repr(transparent)]
@@ -100,6 +100,94 @@ impl<'local> View<'local> {
     /// threads.
     pub fn handle(&self, env: &mut Env<'local>) -> ViewHandle {
         ViewHandle::new(env, self)
+    }
+
+    /// The insets that the given types cause together in the window this view is attached to:
+    /// for each edge, the largest of theirs (`WindowInsetsCompat.getInsets`). `None` while the
+    /// view is detached.
+    ///
+    /// Before API level 30, where the platform's insets have no types, `WindowInsetsCompat`
+    /// works them out from what the platform does report.
+    pub fn window_insets(&self, env: &mut Env<'local>, types: InsetsType) -> Option<Insets> {
+        let edges = JIntArray::new(env, 4).unwrap();
+        let attached = env
+            .call_static_method(
+                jni_str!("org/linebender/android/rustview/RustView"),
+                jni_str!("windowInsets"),
+                jni_sig!("(Landroid/view/View;I[I)Z"),
+                &[(&self.0).into(), types.bits().into(), (&edges).into()],
+            )
+            .unwrap()
+            .z()
+            .unwrap();
+        if !attached {
+            return None;
+        }
+        let mut result = [0; 4];
+        edges.get_region(env, 0, &mut result).unwrap();
+        Some(Insets {
+            left: result[0],
+            top: result[1],
+            right: result[2],
+            bottom: result[3],
+        })
+    }
+
+    /// Whether all of the given types are visible in the window this view is attached to
+    /// (`WindowInsetsCompat.isVisible`). `false` while the view is detached.
+    pub fn window_insets_visible(&self, env: &mut Env<'local>, types: InsetsType) -> bool {
+        env.call_static_method(
+            jni_str!("org/linebender/android/rustview/RustView"),
+            jni_str!("windowInsetsVisible"),
+            jni_sig!("(Landroid/view/View;I)Z"),
+            &[(&self.0).into(), types.bits().into()],
+        )
+        .unwrap()
+        .z()
+        .unwrap()
+    }
+
+    /// The position of this view's top left corner in its window, in pixels.
+    pub fn location_in_window(&self, env: &mut Env<'local>) -> (jint, jint) {
+        let location = JIntArray::new(env, 2).unwrap();
+        env.call_method(
+            &self.0,
+            jni_str!("getLocationInWindow"),
+            jni_sig!("([I)V"),
+            &[(&location).into()],
+        )
+        .unwrap()
+        .v()
+        .unwrap();
+        let mut result = [0; 2];
+        location.get_region(env, 0, &mut result).unwrap();
+        (result[0], result[1])
+    }
+
+    /// The size in pixels of the root view of the window this view is attached to, which is
+    /// what window insets are relative to.
+    pub fn root_view_size(&self, env: &mut Env<'local>) -> (jint, jint) {
+        let root = env
+            .call_method(
+                &self.0,
+                jni_str!("getRootView"),
+                jni_sig!("()Landroid/view/View;"),
+                &[],
+            )
+            .unwrap()
+            .l()
+            .unwrap();
+        let width = env
+            .call_method(&root, jni_str!("getWidth"), jni_sig!("()I"), &[])
+            .unwrap()
+            .i()
+            .unwrap();
+        let height = env
+            .call_method(&root, jni_str!("getHeight"), jni_sig!("()I"), &[])
+            .unwrap()
+            .i()
+            .unwrap();
+        (width, height)
     }
 
     pub fn is_focused(&self, env: &mut Env<'local>) -> bool {
@@ -240,6 +328,11 @@ pub trait ViewPeer {
     }
 
     fn on_window_focus_changed(&mut self, ctx: &mut CallbackCtx, has_window_focus: bool) {}
+
+    /// The window's insets changed (`View.onApplyWindowInsets`), for example because the soft
+    /// keyboard was shown or hidden. [`View::window_insets`] has the new values. The view does
+    /// not consume them.
+    fn on_apply_window_insets(&mut self, ctx: &mut CallbackCtx) {}
 
     fn on_attached_to_window(&mut self, ctx: &mut CallbackCtx) {}
 
@@ -469,6 +562,16 @@ extern "system" fn on_window_focus_changed<'local>(
     })
 }
 
+extern "system" fn on_apply_window_insets<'local>(
+    env: EnvUnowned<'local>,
+    view: View<'local>,
+    peer: jlong,
+) {
+    with_peer(env, view, peer, |ctx, peer| {
+        peer.on_apply_window_insets(ctx);
+    })
+}
+
 extern "system" fn on_attached_to_window<'local>(
     env: EnvUnowned<'local>,
     view: View<'local>,
@@ -661,6 +764,11 @@ pub fn register_view_natives(env: &mut Env<'_>) {
                         jni_str!("onWindowFocusChangedNative"),
                         jni_str!("(JZ)V"),
                         on_window_focus_changed as *mut c_void,
+                    ),
+                    NativeMethod::from_raw_parts(
+                        jni_str!("onApplyWindowInsetsNative"),
+                        jni_str!("(J)V"),
+                        on_apply_window_insets as *mut c_void,
                     ),
                     NativeMethod::from_raw_parts(
                         jni_str!("onAttachedToWindowNative"),
