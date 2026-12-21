@@ -2,10 +2,13 @@
 
 use jni::{JNIEnv, errors::Error, objects::JObject};
 
+use crate::{context::Context, util::sdk_int};
+
 /// A representation of Android `ViewConfiguration`.
 ///
 /// This is a plain struct, and only contains non-deprecated values
-/// available on API level 33 and below.
+/// available on API level 33 and below. Values which the device's API
+/// level is too old to provide are set to Android's defaults.
 #[derive(Debug, Clone, Default)]
 #[allow(dead_code)]
 pub struct ViewConfiguration {
@@ -74,6 +77,46 @@ impl ViewConfiguration {
             )?
             .l()?;
 
+        let sdk_int = sdk_int(env);
+        let display_metrics = Context(context).resources(env).display_metrics(env);
+
+        let multi_press_timeout = if sdk_int >= 31 {
+            env.call_static_method(CL, "getMultiPressTimeout", "()I", &[])?
+                .i()?
+        } else {
+            300
+        };
+
+        let (scaled_horizontal_scroll_factor, scaled_vertical_scroll_factor) = if sdk_int >= 26 {
+            (
+                env.call_method(&vc, "getScaledHorizontalScrollFactor", "()F", &[])?
+                    .f()?,
+                env.call_method(&vc, "getScaledVerticalScrollFactor", "()F", &[])?
+                    .f()?,
+            )
+        } else {
+            let factor = 64.0 * display_metrics.density(env);
+            (factor, factor)
+        };
+
+        let scaled_minimum_scaling_span = if sdk_int >= 29 {
+            env.call_method(&vc, "getScaledMinimumScalingSpan", "()I", &[])?
+                .i()?
+        } else {
+            const MILLIMETERS_PER_INCH: f32 = 25.4;
+            (27.0 / MILLIMETERS_PER_INCH * display_metrics.xdpi(env)).round() as i32
+        };
+
+        let should_show_menu_shortcuts_when_keyboard_present = sdk_int >= 28
+            && env
+                .call_method(
+                    &vc,
+                    "shouldShowMenuShortcutsWhenKeyboardPresent",
+                    "()Z",
+                    &[],
+                )?
+                .z()?;
+
         Ok(Self {
             double_tap_timeout: env
                 .call_static_method(CL, "getDoubleTapTimeout", "()I", &[])?
@@ -81,33 +124,25 @@ impl ViewConfiguration {
             long_press_timeout: env
                 .call_static_method(CL, "getLongPressTimeout", "()I", &[])?
                 .i()?,
-            multi_press_timeout: env
-                .call_static_method(CL, "getMultiPressTimeout", "()I", &[])?
-                .i()?,
+            multi_press_timeout,
             scaled_double_tap_slop: env
                 .call_method(&vc, "getScaledDoubleTapSlop", "()I", &[])?
                 .i()?,
-            scaled_horizontal_scroll_factor: env
-                .call_method(&vc, "getScaledHorizontalScrollFactor", "()F", &[])?
-                .f()?,
+            scaled_horizontal_scroll_factor,
             scaled_maximum_fling_velocity: env
                 .call_method(&vc, "getScaledMaximumFlingVelocity", "()I", &[])?
                 .i()?,
             scaled_minimum_fling_velocity: env
                 .call_method(&vc, "getScaledMinimumFlingVelocity", "()I", &[])?
                 .i()?,
-            scaled_minimum_scaling_span: env
-                .call_method(&vc, "getScaledMinimumScalingSpan", "()I", &[])?
-                .i()?,
+            scaled_minimum_scaling_span,
             scaled_paging_touch_slop: env
                 .call_method(&vc, "getScaledPagingTouchSlop", "()I", &[])?
                 .i()?,
             scaled_scroll_bar_size: env
                 .call_method(&vc, "getScaledScrollBarSize", "()I", &[])?
                 .i()?,
-            scaled_vertical_scroll_factor: env
-                .call_method(&vc, "getScaledVerticalScrollFactor", "()F", &[])?
-                .f()?,
+            scaled_vertical_scroll_factor,
             scroll_bar_fade_duration: env
                 .call_static_method(CL, "getScrollBarFadeDuration", "()I", &[])?
                 .i()?,
@@ -120,14 +155,7 @@ impl ViewConfiguration {
             tap_timeout: env
                 .call_static_method(CL, "getTapTimeout", "()I", &[])?
                 .i()?,
-            should_show_menu_shortcuts_when_keyboard_present: env
-                .call_method(
-                    &vc,
-                    "shouldShowMenuShortcutsWhenKeyboardPresent",
-                    "()Z",
-                    &[],
-                )?
-                .z()?,
+            should_show_menu_shortcuts_when_keyboard_present,
         })
     }
 }
