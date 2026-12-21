@@ -4,162 +4,25 @@ use jni::bind_java_type;
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub IBinder => "android.os.IBinder",
-    type_map = {
-        crate::sdk::android::os::IBinderDeathRecipient => "android.os.IBinder$DeathRecipient",
-    },
-    fields {
-        #[allow(non_snake_case)]
-        static DUMP_TRANSACTION {
-            sig = jint,
-            get = DUMP_TRANSACTION,
-        },
-        #[allow(non_snake_case)]
-        static FIRST_CALL_TRANSACTION {
-            sig = jint,
-            get = FIRST_CALL_TRANSACTION,
-        },
-        #[allow(non_snake_case)]
-        static FLAG_ONEWAY {
-            sig = jint,
-            get = FLAG_ONEWAY,
-        },
-        #[allow(non_snake_case)]
-        static INTERFACE_TRANSACTION {
-            sig = jint,
-            get = INTERFACE_TRANSACTION,
-        },
-        #[allow(non_snake_case)]
-        static LAST_CALL_TRANSACTION {
-            sig = jint,
-            get = LAST_CALL_TRANSACTION,
-        },
-        #[jni(requires = "crate::util::sdk_at_least(0, 15, 0)")]
-        #[allow(non_snake_case)]
-        static LIKE_TRANSACTION {
-            sig = jint,
-            get = LIKE_TRANSACTION,
-        },
-        #[allow(non_snake_case)]
-        static PING_TRANSACTION {
-            sig = jint,
-            get = PING_TRANSACTION,
-        },
-        #[jni(requires = "crate::util::sdk_at_least(0, 13, 0)")]
-        #[allow(non_snake_case)]
-        static TWEET_TRANSACTION {
-            sig = jint,
-            get = TWEET_TRANSACTION,
-        },
-    },
-    methods {
-        #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
-        fn dump(fd: "java.io.FileDescriptor", args: JString[]),
-        #[jni(requires = "crate::util::sdk_at_least(0, 13, 0)")]
-        fn dump_async(fd: "java.io.FileDescriptor", args: JString[]),
-        fn get_interface_descriptor() -> JString,
-        #[jni(requires = "crate::util::sdk_at_least(0, 30, 0)")]
-        static fn get_suggested_max_ipc_size_bytes() -> jint,
-        fn is_binder_alive() -> jboolean,
-        fn link_to_death(recipient: crate::sdk::android::os::IBinderDeathRecipient, flags: jint),
-        fn ping_binder() -> jboolean,
-        fn query_local_interface(descriptor: JString) -> "android.os.IInterface",
-        fn transact(code: jint, data: "android.os.Parcel", reply: "android.os.Parcel", flags: jint) -> jboolean,
-        fn unlink_to_death(recipient: crate::sdk::android::os::IBinderDeathRecipient, flags: jint) -> jboolean,
-    },
+    pub IBinderDeathRecipient => "android.os.IBinder$DeathRecipient",
 }
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
     pub BuildVERSION => "android.os.Build$VERSION",
-    constructors {
-        fn new(),
-    },
     fields {
-        #[jni(requires = "crate::util::sdk_at_least(0, 23, 0)")]
-        #[allow(non_snake_case)]
-        static BASE_OS {
-            sig = JString,
-            get = BASE_OS,
-        },
-        #[jni(requires = "crate::util::sdk_at_least(0, 4, 0)")]
-        #[allow(non_snake_case)]
-        static CODENAME {
-            sig = JString,
-            get = CODENAME,
-        },
-        #[allow(non_snake_case)]
-        static INCREMENTAL {
-            sig = JString,
-            get = INCREMENTAL,
-        },
-        #[jni(requires = "crate::util::sdk_at_least(0, 31, 0)")]
-        #[allow(non_snake_case)]
-        static MEDIA_PERFORMANCE_CLASS {
-            sig = jint,
-            get = MEDIA_PERFORMANCE_CLASS,
-        },
-        #[jni(requires = "crate::util::sdk_at_least(0, 23, 0)")]
-        #[allow(non_snake_case)]
-        static PREVIEW_SDK_INT {
-            sig = jint,
-            get = PREVIEW_SDK_INT,
-        },
-        #[allow(non_snake_case)]
-        static RELEASE {
-            sig = JString,
-            get = RELEASE,
-        },
-        #[jni(requires = "crate::util::sdk_at_least(0, 30, 0)")]
-        #[allow(non_snake_case)]
-        static RELEASE_OR_CODENAME {
-            sig = JString,
-            get = RELEASE_OR_CODENAME,
-        },
-        #[jni(requires = "crate::util::sdk_at_least(0, 33, 0)")]
-        #[allow(non_snake_case)]
-        static RELEASE_OR_PREVIEW_DISPLAY {
-            sig = JString,
-            get = RELEASE_OR_PREVIEW_DISPLAY,
-        },
-        #[deprecated]
-        #[allow(non_snake_case)]
-        static SDK {
-            sig = JString,
-            get = SDK,
-        },
         #[jni(requires = "crate::util::sdk_at_least(0, 4, 0)")]
         #[allow(non_snake_case)]
         static SDK_INT {
             sig = jint,
             get = SDK_INT,
         },
-        #[jni(requires = "crate::util::sdk_at_least(0, 23, 0)")]
-        #[allow(non_snake_case)]
-        static SECURITY_PATCH {
-            sig = JString,
-            get = SECURITY_PATCH,
-        },
     },
 }
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub IBinderDeathRecipient => "android.os.IBinder$DeathRecipient",
-    type_map = {
-        crate::sdk::android::os::IBinder => "android.os.IBinder",
-    },
-    methods {
-        fn binder_died {
-            name = "binderDied",
-            sig = (),
-        },
-        #[jni(requires = "crate::util::sdk_at_least(0, 34, 0)")]
-        fn binder_died_ibinder {
-            name = "binderDied",
-            sig = (who: crate::sdk::android::os::IBinder),
-        },
-    },
+    pub IBinder => "android.os.IBinder",
 }
 
 /// Initialize all Java bindings in this module.
@@ -175,14 +38,14 @@ pub fn jni_init(
     env: &::jni::Env,
     loader: &::jni::refs::LoaderContext,
 ) -> ::jni::errors::Result<()> {
-    if IBinderAPI::is_available() {
-        IBinderAPI::get(env, loader)?;
+    if IBinderDeathRecipientAPI::is_available() {
+        IBinderDeathRecipientAPI::get(env, loader)?;
     }
     if BuildVERSIONAPI::is_available() {
         BuildVERSIONAPI::get(env, loader)?;
     }
-    if IBinderDeathRecipientAPI::is_available() {
-        IBinderDeathRecipientAPI::get(env, loader)?;
+    if IBinderAPI::is_available() {
+        IBinderAPI::get(env, loader)?;
     }
     Ok(())
 }
