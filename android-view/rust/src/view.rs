@@ -19,7 +19,8 @@ use std::{
 };
 
 use crate::{
-    accessibility::*, binder::*, callback_ctx::*, context::*, events::*, graphics::*, ime::*,
+    accessibility::*, binder::*, callback_ctx::*, context::*, events::*, graphics::*, handle::*,
+    ime::*,
     surface::*, util::*, view_configuration::*,
 };
 
@@ -53,6 +54,31 @@ impl<'local> View<'local> {
             .unwrap()
             .z()
             .unwrap()
+    }
+
+    /// Schedules a call to [`ViewPeer::wake_up`] on the UI thread.
+    ///
+    /// The underlying Java method is thread-safe; use [`ViewHandle::wake_up`]
+    /// to call it from a thread other than the UI thread.
+    pub fn post_wake_up(&self, env: &mut JNIEnv<'local>) {
+        env.call_method(&self.0, "postWakeUp", "()V", &[])
+            .unwrap()
+            .v()
+            .unwrap()
+    }
+
+    pub fn remove_wake_up_callbacks(&self, env: &mut JNIEnv<'local>) {
+        env.call_method(&self.0, "removeWakeUpCallbacks", "()V", &[])
+            .unwrap()
+            .v()
+            .unwrap()
+    }
+
+    /// Creates an owned handle to this view which can be stored, and used
+    /// to wake the view up outside of [`ViewPeer`] callbacks and from other
+    /// threads.
+    pub fn handle(&self, env: &mut JNIEnv<'local>) -> ViewHandle {
+        ViewHandle::new(env, self)
     }
 
     pub fn is_focused(&self, env: &mut JNIEnv<'local>) -> bool {
@@ -217,6 +243,17 @@ pub trait ViewPeer {
     fn do_frame(&mut self, ctx: &mut CallbackCtx, frame_time_nanos: jlong) {}
 
     fn delayed_callback(&mut self, ctx: &mut CallbackCtx) {}
+
+    /// Called on the UI thread some time after [`View::post_wake_up`] or
+    /// [`ViewHandle::wake_up`] was called.
+    fn wake_up(&mut self, ctx: &mut CallbackCtx) {}
+
+    fn on_configuration_changed<'local>(
+        &mut self,
+        ctx: &mut CallbackCtx<'local>,
+        new_config: &Configuration<'local>,
+    ) {
+    }
 
     fn as_accessibility_node_provider(&mut self) -> Option<&mut dyn AccessibilityNodeProvider> {
         None
@@ -424,6 +461,7 @@ extern "system" fn on_detached_from_window<'local>(
     drop(peer);
     ctx.view.remove_frame_callback(&mut ctx.env);
     ctx.view.remove_delayed_callbacks(&mut ctx.env);
+    ctx.view.remove_wake_up_callbacks(&mut ctx.env);
     ctx.finish();
 }
 
@@ -488,6 +526,23 @@ extern "system" fn do_frame<'local>(
 extern "system" fn delayed_callback<'local>(env: JNIEnv<'local>, view: View<'local>, peer: jlong) {
     with_peer(env, view, peer, |ctx, peer| {
         peer.delayed_callback(ctx);
+    })
+}
+
+extern "system" fn wake_up<'local>(env: JNIEnv<'local>, view: View<'local>, peer: jlong) {
+    with_peer(env, view, peer, |ctx, peer| {
+        peer.wake_up(ctx);
+    })
+}
+
+extern "system" fn on_configuration_changed<'local>(
+    env: JNIEnv<'local>,
+    view: View<'local>,
+    peer: jlong,
+    new_config: Configuration<'local>,
+) {
+    with_peer(env, view, peer, |ctx, peer| {
+        peer.on_configuration_changed(ctx, &new_config);
     })
 }
 
@@ -602,6 +657,16 @@ pub fn register_view_class<'local, 'other_local>(
                     name: "delayedCallbackNative".into(),
                     sig: "(J)V".into(),
                     fn_ptr: delayed_callback as *mut c_void,
+                },
+                NativeMethod {
+                    name: "wakeUpNative".into(),
+                    sig: "(J)V".into(),
+                    fn_ptr: wake_up as *mut c_void,
+                },
+                NativeMethod {
+                    name: "onConfigurationChangedNative".into(),
+                    sig: "(JLandroid/content/res/Configuration;)V".into(),
+                    fn_ptr: on_configuration_changed as *mut c_void,
                 },
                 NativeMethod {
                     name: "hasAccessibilityNodeProviderNative".into(),

@@ -1,8 +1,11 @@
 package org.linebender.android.rustview;
 
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Choreographer;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -13,6 +16,8 @@ import android.view.accessibility.AccessibilityNodeProvider;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public abstract class RustView extends SurfaceView
         implements SurfaceHolder.Callback, Choreographer.FrameCallback {
@@ -196,6 +201,44 @@ public abstract class RustView extends SurfaceView
 
     boolean removeDelayedCallbacks() {
         return removeCallbacks(mDelayedCallback);
+    }
+
+    private native void wakeUpNative(long peer);
+
+    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
+    private final AtomicBoolean mWakeUpPending = new AtomicBoolean(false);
+
+    private final Runnable mWakeUpCallback =
+            new Runnable() {
+                @Override
+                public void run() {
+                    mWakeUpPending.set(false);
+                    wakeUpNative(mViewPeer);
+                }
+            };
+
+    /**
+     * Schedules a call to the peer's wake-up callback on the UI thread. Unlike the other methods
+     * of this class, this may be called from any thread. Multiple calls made before the callback
+     * runs are coalesced.
+     */
+    void postWakeUp() {
+        if (mWakeUpPending.compareAndSet(false, true)) {
+            mMainHandler.post(mWakeUpCallback);
+        }
+    }
+
+    void removeWakeUpCallbacks() {
+        mMainHandler.removeCallbacks(mWakeUpCallback);
+        mWakeUpPending.set(false);
+    }
+
+    private native void onConfigurationChangedNative(long peer, Configuration newConfig);
+
+    @Override
+    protected void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        onConfigurationChangedNative(mViewPeer, newConfig);
     }
 
     private native boolean hasAccessibilityNodeProviderNative(long peer);

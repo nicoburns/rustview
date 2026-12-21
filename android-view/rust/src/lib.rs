@@ -17,6 +17,8 @@ mod events;
 pub use events::*;
 mod graphics;
 pub use graphics::*;
+mod handle;
+pub use handle::*;
 mod ime;
 pub use ime::*;
 mod surface;
