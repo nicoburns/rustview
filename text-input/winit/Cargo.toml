@@ -1,0 +1,19 @@
+[package]
+name = "text_input_winit"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0 OR MIT"
+description = "Drives a TextInputClient from stock winit's Ime events."
+
+[dependencies]
+text_input_client = { workspace = true }
+winit-core = "=0.31.0-beta.5"
+dpi = "0.1.2"
+
+[dev-dependencies]
+text_input_parley = { workspace = true }
+parley = { version = "0.14.0", features = ["bytemuck"] }
+winit = "=0.31.0-beta.5"
+softbuffer = "0.4.8"
+vello_cpu = "0.5.0"
+bytemuck = "1"

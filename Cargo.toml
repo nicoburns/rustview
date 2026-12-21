@@ -4,12 +4,17 @@ members = [
     "examples/vello_editor/rust",
     "examples/masonry/rust",
     "examples/masonry/masonry-android",
+    "text-input/core",
+    "text-input/parley",
+    "text-input/winit",
 ]
 resolver = "3"
 
 [workspace.dependencies]
 android-view = { path = "./android-view/rust" }
 masonry_android = { path = "./examples/masonry/masonry-android" }
+text_input_client = { path = "./text-input/core" }
+text_input_parley = { path = "./text-input/parley" }
 
 [profile.dev]
 panic = "abort"
