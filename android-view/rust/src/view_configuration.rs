@@ -1,14 +1,14 @@
 //! A simple representation of Android `ViewConfiguration`.
 
-use jni::{JNIEnv, errors::Error, objects::JObject};
+use jni::{JNIEnv, errors::Error, objects::JObject, sys::jint};
 
-use crate::{context::Context, util::sdk_int};
+use crate::util::sdk_int;
 
 /// A representation of Android `ViewConfiguration`.
 ///
 /// This is a plain struct, and only contains non-deprecated values
-/// available on API level 33 and below. Values which the device's API
-/// level is too old to provide are set to Android's defaults.
+/// available on API level 33 and below. On devices which are too old to
+/// provide a value, the closest equivalent is used.
 #[derive(Debug, Clone, Default)]
 #[allow(dead_code)]
 pub struct ViewConfiguration {
@@ -63,6 +63,9 @@ impl ViewConfiguration {
 
     fn try_new<'local>(view: &JObject<'local>, env: &mut JNIEnv<'local>) -> Result<Self, Error> {
         const CL: &str = "android/view/ViewConfiguration";
+        // Only used from native code, so methods called on this must be listed in
+        // `consumer-rules.pro` to stop R8 from removing them.
+        const COMPAT_CL: &str = "androidx/core/view/ViewConfigurationCompat";
 
         let context = env
             .call_method(view, "getContext", "()Landroid/content/Context;", &[])?
@@ -78,44 +81,21 @@ impl ViewConfiguration {
             .l()?;
 
         let sdk_int = sdk_int(env);
-        let display_metrics = Context(context).resources(env).display_metrics(env);
 
         let multi_press_timeout = if sdk_int >= 31 {
             env.call_static_method(CL, "getMultiPressTimeout", "()I", &[])?
                 .i()?
         } else {
+            // `ViewConfiguration.DEFAULT_MULTI_PRESS_TIMEOUT`
             300
-        };
-
-        let (scaled_horizontal_scroll_factor, scaled_vertical_scroll_factor) = if sdk_int >= 26 {
-            (
-                env.call_method(&vc, "getScaledHorizontalScrollFactor", "()F", &[])?
-                    .f()?,
-                env.call_method(&vc, "getScaledVerticalScrollFactor", "()F", &[])?
-                    .f()?,
-            )
-        } else {
-            let factor = 64.0 * display_metrics.density(env);
-            (factor, factor)
         };
 
         let scaled_minimum_scaling_span = if sdk_int >= 29 {
             env.call_method(&vc, "getScaledMinimumScalingSpan", "()I", &[])?
                 .i()?
         } else {
-            const MILLIMETERS_PER_INCH: f32 = 25.4;
-            (27.0 / MILLIMETERS_PER_INCH * display_metrics.xdpi(env)).round() as i32
+            platform_dimension_pixel_size(env, &context, "config_minScalingSpan")?
         };
-
-        let should_show_menu_shortcuts_when_keyboard_present = sdk_int >= 28
-            && env
-                .call_method(
-                    &vc,
-                    "shouldShowMenuShortcutsWhenKeyboardPresent",
-                    "()Z",
-                    &[],
-                )?
-                .z()?;
 
         Ok(Self {
             double_tap_timeout: env
@@ -128,7 +108,14 @@ impl ViewConfiguration {
             scaled_double_tap_slop: env
                 .call_method(&vc, "getScaledDoubleTapSlop", "()I", &[])?
                 .i()?,
-            scaled_horizontal_scroll_factor,
+            scaled_horizontal_scroll_factor: env
+                .call_static_method(
+                    COMPAT_CL,
+                    "getScaledHorizontalScrollFactor",
+                    "(Landroid/view/ViewConfiguration;Landroid/content/Context;)F",
+                    &[(&vc).into(), (&context).into()],
+                )?
+                .f()?,
             scaled_maximum_fling_velocity: env
                 .call_method(&vc, "getScaledMaximumFlingVelocity", "()I", &[])?
                 .i()?,
@@ -142,7 +129,14 @@ impl ViewConfiguration {
             scaled_scroll_bar_size: env
                 .call_method(&vc, "getScaledScrollBarSize", "()I", &[])?
                 .i()?,
-            scaled_vertical_scroll_factor,
+            scaled_vertical_scroll_factor: env
+                .call_static_method(
+                    COMPAT_CL,
+                    "getScaledVerticalScrollFactor",
+                    "(Landroid/view/ViewConfiguration;Landroid/content/Context;)F",
+                    &[(&vc).into(), (&context).into()],
+                )?
+                .f()?,
             scroll_bar_fade_duration: env
                 .call_static_method(CL, "getScrollBarFadeDuration", "()I", &[])?
                 .i()?,
@@ -155,7 +149,47 @@ impl ViewConfiguration {
             tap_timeout: env
                 .call_static_method(CL, "getTapTimeout", "()I", &[])?
                 .i()?,
-            should_show_menu_shortcuts_when_keyboard_present,
+            should_show_menu_shortcuts_when_keyboard_present: env
+                .call_static_method(
+                    COMPAT_CL,
+                    "shouldShowMenuShortcutsWhenKeyboardPresent",
+                    "(Landroid/view/ViewConfiguration;Landroid/content/Context;)Z",
+                    &[(&vc).into(), (&context).into()],
+                )?
+                .z()?,
         })
     }
+}
+
+/// Looks up a dimension by name in the platform's private resources, returning 0 if the
+/// platform doesn't define it.
+fn platform_dimension_pixel_size<'local>(
+    env: &mut JNIEnv<'local>,
+    context: &JObject<'local>,
+    name: &str,
+) -> Result<jint, Error> {
+    let resources = env
+        .call_method(
+            context,
+            "getResources",
+            "()Landroid/content/res/Resources;",
+            &[],
+        )?
+        .l()?;
+    let name = env.new_string(name)?;
+    let def_type = env.new_string("dimen")?;
+    let def_package = env.new_string("android")?;
+    let id = env
+        .call_method(
+            &resources,
+            "getIdentifier",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I",
+            &[(&name).into(), (&def_type).into(), (&def_package).into()],
+        )?
+        .i()?;
+    if id == 0 {
+        return Ok(0);
+    }
+    env.call_method(&resources, "getDimensionPixelSize", "(I)I", &[id.into()])?
+        .i()
 }

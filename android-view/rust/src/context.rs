@@ -101,9 +101,4 @@ impl<'local> DisplayMetrics<'local> {
     pub fn density(&self, env: &mut JNIEnv<'local>) -> jfloat {
         env.get_field(&self.0, "density", "F").unwrap().f().unwrap()
     }
-
-    /// The physical pixels per inch of the screen in the X dimension.
-    pub fn xdpi(&self, env: &mut JNIEnv<'local>) -> jfloat {
-        env.get_field(&self.0, "xdpi", "F").unwrap().f().unwrap()
-    }
 }
