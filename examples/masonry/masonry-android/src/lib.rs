@@ -32,7 +32,7 @@ use tracing::{debug, info, info_span};
 use vello::{
     util::{RenderContext, RenderSurface},
     wgpu::{
-        self, PresentMode,
+        self, CurrentSurfaceTexture, PresentMode,
         rwh::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle},
     },
 };
@@ -57,23 +57,23 @@ impl HasWindowHandle for AndroidWindowHandle {
     }
 }
 
-/// Returns `None` if this frame should be skipped.
+/// Get the surface's texture, reconfiguring the surface first if it is outdated.
 fn acquire_surface_texture(
     render_cx: &RenderContext,
     surface: &RenderSurface<'_>,
-) -> Option<wgpu::SurfaceTexture> {
-    use wgpu::CurrentSurfaceTexture::*;
-
+) -> CurrentSurfaceTexture {
+    // Without an error scope, wgpu panics on validation errors by default.
+    let device = &render_cx.devices[surface.dev_id].device;
+    let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let mut current = surface.surface.get_current_texture();
-    if matches!(current, Outdated) {
+    if matches!(current, CurrentSurfaceTexture::Outdated) {
         render_cx.configure_surface(surface);
         current = surface.surface.get_current_texture();
     }
-    match current {
-        Success(texture) | Suboptimal(texture) => Some(texture),
-        Timeout | Occluded | Outdated => None,
-        Lost | Validation => panic!("failed to get surface texture: {current:?}"),
+    if let Some(error) = pollster::block_on(error_scope.pop()) {
+        tracing::error!("Error getting the surface texture: {error}");
     }
+    current
 }
 
 fn scale_factor<'local>(env: &mut Env<'local>, android_ctx: &Context<'local>) -> f64 {
@@ -100,6 +100,8 @@ pub struct MasonryState {
     tap_counter: TapCounter,
     renderer: Option<VelloRenderer>,
     render_surface: Option<RenderSurface<'static>>,
+    // The window that `render_surface` draws to, kept so that a lost surface can be recreated.
+    native_window: Option<NativeWindow>,
     // Is `Some` if the most recently displayed frame was an animation frame.
     last_anim: Option<Instant>,
     // The deadline that the delayed callback is currently scheduled for.
@@ -137,6 +139,7 @@ impl MasonryState {
             renderer: None,
             tap_counter: TapCounter::default(),
             render_surface: None,
+            native_window: None,
             last_anim: None,
             timer_deadline: None,
             accesskit_adapter: Default::default(),
@@ -286,6 +289,46 @@ impl<Driver: AppDriver> MasonryViewPeer<Driver> {
         }
     }
 
+    /// Create the surface for the current native window, replacing any existing one.
+    fn create_surface(&mut self, width: u32, height: u32) {
+        let Some(window) = self.state.native_window.clone() else {
+            return;
+        };
+        // Drop the old surface, if any, that owned the native window
+        // before creating a new one. Otherwise, we crash with
+        // ERROR_NATIVE_WINDOW_IN_USE_KHR.
+        self.state.render_surface = None;
+        let surface = self
+            .state
+            .render_cx
+            .instance
+            .create_surface(wgpu::SurfaceTarget::from(AndroidWindowHandle { window }))
+            .expect("Error creating surface");
+        let dev_id = pollster::block_on(self.state.render_cx.device(Some(&surface)))
+            .expect("No compatible device");
+        let device_handle = &self.state.render_cx.devices[dev_id];
+        let capabilities = surface.get_capabilities(device_handle.adapter());
+        let present_mode = if capabilities.present_modes.contains(&PresentMode::Mailbox) {
+            PresentMode::Mailbox
+        } else {
+            PresentMode::AutoVsync
+        };
+
+        let surface_future =
+            self.state
+                .render_cx
+                .create_render_surface(surface, width, height, present_mode);
+        let surface = pollster::block_on(surface_future).expect("Error creating surface");
+
+        // Create a vello Renderer for the surface (using its device id)
+        self.state.renderer.get_or_insert_with(|| {
+            let device_handle = &self.state.render_cx.devices[surface.dev_id];
+            VelloRenderer::new(device_handle.device.clone(), device_handle.queue.clone())
+                .expect("Couldn't create renderer")
+        });
+        self.state.render_surface = Some(surface);
+    }
+
     fn redraw(&mut self, ctx: &mut CallbackCtx) {
         let _span = info_span!("redraw");
 
@@ -342,10 +385,26 @@ impl<Driver: AppDriver> MasonryViewPeer<Driver> {
             .expect("failed to render to surface");
 
         // Get the surface's texture.
-        let Some(surface_texture) = acquire_surface_texture(&self.state.render_cx, surface) else {
-            // The surface isn't ready to be drawn to, so try again next frame.
-            ctx.view.post_frame_callback(ctx.env);
-            return;
+        let surface_texture = match acquire_surface_texture(&self.state.render_cx, surface) {
+            CurrentSurfaceTexture::Success(texture)
+            | CurrentSurfaceTexture::Suboptimal(texture) => texture,
+            CurrentSurfaceTexture::Timeout
+            | CurrentSurfaceTexture::Occluded
+            | CurrentSurfaceTexture::Outdated => {
+                // The surface isn't ready to be drawn to, so try again next frame.
+                ctx.view.post_frame_callback(ctx.env);
+                return;
+            }
+            CurrentSurfaceTexture::Lost => {
+                tracing::warn!("Surface lost, recreating it");
+                self.create_surface(width, height);
+                ctx.view.post_frame_callback(ctx.env);
+                return;
+            }
+            CurrentSurfaceTexture::Validation => {
+                // Retrying every frame is unlikely to help, so wait for the next redraw.
+                return;
+            }
         };
 
         // Perform the copy.
@@ -506,41 +565,8 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
         self.handle_signals(ctx);
 
         let window = holder.surface(ctx.env).to_native_window(ctx.env);
-        // Drop the old surface, if any, that owned the native window
-        // before creating a new one. Otherwise, we crash with
-        // ERROR_NATIVE_WINDOW_IN_USE_KHR.
-        self.state.render_surface = None;
-        let surface = self
-            .state
-            .render_cx
-            .instance
-            .create_surface(wgpu::SurfaceTarget::from(AndroidWindowHandle { window }))
-            .expect("Error creating surface");
-        let dev_id = pollster::block_on(self.state.render_cx.device(Some(&surface)))
-            .expect("No compatible device");
-        let device_handle = &self.state.render_cx.devices[dev_id];
-        let capabilities = surface.get_capabilities(device_handle.adapter());
-        let present_mode = if capabilities.present_modes.contains(&PresentMode::Mailbox) {
-            PresentMode::Mailbox
-        } else {
-            PresentMode::AutoVsync
-        };
-
-        let surface_future = self.state.render_cx.create_render_surface(
-            surface,
-            width as _,
-            height as _,
-            present_mode,
-        );
-        let surface = pollster::block_on(surface_future).expect("Error creating surface");
-
-        // Create a vello Renderer for the surface (using its device id)
-        self.state.renderer.get_or_insert_with(|| {
-            let device_handle = &self.state.render_cx.devices[surface.dev_id];
-            VelloRenderer::new(device_handle.device.clone(), device_handle.queue.clone())
-                .expect("Couldn't create renderer")
-        });
-        self.state.render_surface = Some(surface);
+        self.state.native_window = Some(window);
+        self.create_surface(width as u32, height as u32);
 
         self.redraw(ctx);
     }
@@ -551,6 +577,7 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
         _holder: &SurfaceHolder<'local>,
     ) {
         self.state.render_surface = None;
+        self.state.native_window = None;
         ctx.view.remove_frame_callback(ctx.env);
     }
 

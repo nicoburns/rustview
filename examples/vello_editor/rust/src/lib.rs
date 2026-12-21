@@ -27,7 +27,7 @@ use ui_events::pointer::PointerEvent;
 use vello::peniko::Color;
 use vello::util::{RenderContext, RenderSurface};
 use vello::wgpu::{
-    self,
+    self, CurrentSurfaceTexture,
     rwh::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle},
 };
 use vello::{AaConfig, Renderer, RendererOptions, Scene};
@@ -70,23 +70,23 @@ fn create_vello_renderer(render_cx: &RenderContext, surface: &RenderSurface<'_>)
     .expect("Couldn't create renderer")
 }
 
-/// Returns `None` if this frame should be skipped.
+/// Get the surface's texture, reconfiguring the surface first if it is outdated.
 fn acquire_surface_texture(
     render_cx: &RenderContext,
     surface: &RenderSurface<'_>,
-) -> Option<wgpu::SurfaceTexture> {
-    use wgpu::CurrentSurfaceTexture::*;
-
+) -> CurrentSurfaceTexture {
+    // Without an error scope, wgpu panics on validation errors by default.
+    let device = &render_cx.devices[surface.dev_id].device;
+    let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let mut current = surface.surface.get_current_texture();
-    if matches!(current, Outdated) {
+    if matches!(current, CurrentSurfaceTexture::Outdated) {
         render_cx.configure_surface(surface);
         current = surface.surface.get_current_texture();
     }
-    match current {
-        Success(texture) | Suboptimal(texture) => Some(texture),
-        Timeout | Occluded | Outdated => None,
-        Lost | Validation => panic!("failed to get surface texture: {current:?}"),
+    if let Some(error) = pollster::block_on(error_scope.pop()) {
+        log::error!("Error getting the surface texture: {error}");
     }
+    current
 }
 
 struct EditorAccessTreeSource<'a> {
@@ -165,6 +165,9 @@ struct DemoViewPeer {
     /// State for our example where we store the winit Window and the wgpu Surface.
     render_surface: Option<RenderSurface<'static>>,
 
+    /// The window that `render_surface` draws to, kept so that a lost surface can be recreated.
+    native_window: Option<NativeWindow>,
+
     /// A `vello::Scene` where the editor layout will be drawn.
     scene: Scene,
 
@@ -210,6 +213,46 @@ impl DemoViewPeer {
             self.editor.disable_blink();
             self.editor.cursor_blink();
         }
+    }
+
+    /// Create the surface for the current native window, replacing any existing one.
+    fn create_surface(&mut self, width: u32, height: u32) {
+        let Some(window) = self.native_window.clone() else {
+            return;
+        };
+        // Drop the old surface, if any, that owned the native window
+        // before creating a new one. Otherwise, we crash with
+        // ERROR_NATIVE_WINDOW_IN_USE_KHR.
+        self.render_surface = None;
+        let surface = self
+            .context
+            .instance
+            .create_surface(wgpu::SurfaceTarget::from(AndroidWindowHandle { window }))
+            .expect("Error creating surface");
+        let dev_id =
+            pollster::block_on(self.context.device(Some(&surface))).expect("No compatible device");
+        let device_handle = &self.context.devices[dev_id];
+        let capabilities = surface.get_capabilities(device_handle.adapter());
+        let present_mode = if capabilities
+            .present_modes
+            .contains(&wgpu::PresentMode::Mailbox)
+        {
+            wgpu::PresentMode::Mailbox
+        } else {
+            wgpu::PresentMode::AutoVsync
+        };
+
+        let surface_future =
+            self.context
+                .create_render_surface(surface, width, height, present_mode);
+        let surface = pollster::block_on(surface_future).expect("Error creating surface");
+
+        // Create a vello Renderer for the surface (using its device id)
+        self.renderers
+            .resize_with(self.context.devices.len(), || None);
+        self.renderers[surface.dev_id]
+            .get_or_insert_with(|| create_vello_renderer(&self.context, &surface));
+        self.render_surface = Some(surface);
     }
 
     fn render(&mut self, ctx: &mut CallbackCtx) {
@@ -289,10 +332,26 @@ impl DemoViewPeer {
             .expect("failed to render to surface");
 
         // Get the surface's texture.
-        let Some(surface_texture) = acquire_surface_texture(&self.context, surface) else {
-            // The surface isn't ready to be drawn to, so try again next frame.
-            ctx.view.post_frame_callback(ctx.env);
-            return;
+        let surface_texture = match acquire_surface_texture(&self.context, surface) {
+            CurrentSurfaceTexture::Success(texture)
+            | CurrentSurfaceTexture::Suboptimal(texture) => texture,
+            CurrentSurfaceTexture::Timeout
+            | CurrentSurfaceTexture::Occluded
+            | CurrentSurfaceTexture::Outdated => {
+                // The surface isn't ready to be drawn to, so try again next frame.
+                ctx.view.post_frame_callback(ctx.env);
+                return;
+            }
+            CurrentSurfaceTexture::Lost => {
+                log::warn!("Surface lost, recreating it");
+                self.create_surface(width, height);
+                ctx.view.post_frame_callback(ctx.env);
+                return;
+            }
+            CurrentSurfaceTexture::Validation => {
+                // Retrying every frame is unlikely to help, so wait for the next redraw.
+                return;
+            }
         };
 
         // Perform the copy.
@@ -470,39 +529,8 @@ impl ViewPeer for DemoViewPeer {
         self.update_cursor_state(ctx, focused);
 
         let window = holder.surface(ctx.env).to_native_window(ctx.env);
-        // Drop the old surface, if any, that owned the native window
-        // before creating a new one. Otherwise, we crash with
-        // ERROR_NATIVE_WINDOW_IN_USE_KHR.
-        self.render_surface = None;
-        let surface = self
-            .context
-            .instance
-            .create_surface(wgpu::SurfaceTarget::from(AndroidWindowHandle { window }))
-            .expect("Error creating surface");
-        let dev_id =
-            pollster::block_on(self.context.device(Some(&surface))).expect("No compatible device");
-        let device_handle = &self.context.devices[dev_id];
-        let capabilities = surface.get_capabilities(device_handle.adapter());
-        let present_mode = if capabilities
-            .present_modes
-            .contains(&wgpu::PresentMode::Mailbox)
-        {
-            wgpu::PresentMode::Mailbox
-        } else {
-            wgpu::PresentMode::AutoVsync
-        };
-
-        let surface_future =
-            self.context
-                .create_render_surface(surface, width as _, height as _, present_mode);
-        let surface = pollster::block_on(surface_future).expect("Error creating surface");
-
-        // Create a vello Renderer for the surface (using its device id)
-        self.renderers
-            .resize_with(self.context.devices.len(), || None);
-        self.renderers[surface.dev_id]
-            .get_or_insert_with(|| create_vello_renderer(&self.context, &surface));
-        self.render_surface = Some(surface);
+        self.native_window = Some(window);
+        self.create_surface(width as u32, height as u32);
 
         self.render(ctx);
     }
@@ -513,6 +541,7 @@ impl ViewPeer for DemoViewPeer {
         _holder: &SurfaceHolder<'local>,
     ) {
         self.render_surface = None;
+        self.native_window = None;
         ctx.view.remove_frame_callback(ctx.env);
         ctx.view.remove_delayed_callbacks(ctx.env);
     }
@@ -880,6 +909,7 @@ extern "system" fn new_view_peer<'local>(
         context: RenderContext::new(),
         renderers: vec![],
         render_surface: None,
+        native_window: None,
         scene: Scene::new(),
         editor: text::Editor::new(text::LOREM),
         last_drawn_generation: Default::default(),
