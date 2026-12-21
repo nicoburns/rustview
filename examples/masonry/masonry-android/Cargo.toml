@@ -4,8 +4,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-accesskit_android = "0.4.0"
+accesskit_android = "0.10.0"
 android-view = { workspace = true }
-masonry_core = { git = "https://github.com/linebender/xilem" }
+imaging_vello = "0.0.3"
+imaging_wgpu = "0.0.3"
+masonry_core = "0.5.0"
 pollster = "0.4.0"
 tracing = "0.1.40"
+vello = "0.12.1"

@@ -2,26 +2,27 @@
 // Copyright 2024 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use accesskit::{Node, TreeUpdate};
+use accesskit::{Node, TextDecoration, TextDecorationStyle, TreeUpdate};
 use core::default::Default;
-pub use parley::editor::Generation;
+pub use parley::editing::Generation;
 use parley::{
     FontContext, GenericFamily, LayoutContext, PlainEditor, PlainEditorDriver, StyleProperty,
-    editor::SplitString, layout::PositionedLayoutItem,
+    editing::SplitString,
+    layout::{PositionedLayoutItem, Style},
 };
 use std::time::{Duration, Instant};
 use ui_events::{
     keyboard::{Code, Key, KeyState, KeyboardEvent, NamedKey},
-    pointer::{PointerButton, PointerEvent, PointerState, PointerUpdate},
+    pointer::{PointerButton, PointerButtonEvent, PointerEvent, PointerState, PointerUpdate},
 };
 use vello::{
     Scene,
-    kurbo::{Affine, Line, Stroke},
+    kurbo::{Affine, Line, Rect, Stroke},
     peniko::color::palette,
     peniko::{Brush, Fill},
 };
 
-use crate::access_ids::next_node_id;
+use crate::{access_ids::next_node_id, accessibility::PlainEditorAccessibility};
 
 pub const INSET: f32 = 32.0;
 
@@ -29,9 +30,49 @@ pub struct Editor {
     font_cx: FontContext,
     layout_cx: LayoutContext<Brush>,
     editor: PlainEditor<Brush>,
+    access: PlainEditorAccessibility,
     cursor_visible: bool,
     start_time: Option<Instant>,
     blink_period: Duration,
+}
+
+fn convert_rect(rect: &parley::BoundingBox) -> Rect {
+    Rect::new(rect.x0, rect.y0, rect.x1, rect.y1)
+}
+
+fn to_accesskit_color(brush: &Brush) -> Option<accesskit::Color> {
+    let Brush::Solid(color) = brush else {
+        return None;
+    };
+    let rgba = color.to_rgba8();
+    Some(accesskit::Color {
+        red: rgba.r,
+        green: rgba.g,
+        blue: rgba.b,
+        alpha: rgba.a,
+    })
+}
+
+fn set_accesskit_brush_properties(node: &mut Node, style: &Style<Brush>) {
+    let decoration = |brush| {
+        to_accesskit_color(brush).map(|color| TextDecoration {
+            style: TextDecorationStyle::Solid,
+            color,
+        })
+    };
+    if let Some(color) = to_accesskit_color(&style.brush) {
+        node.set_foreground_color(color);
+    }
+    if let Some(underline) = style.underline.as_ref().and_then(|d| decoration(&d.brush)) {
+        node.set_underline(underline);
+    }
+    if let Some(strikethrough) = style
+        .strikethrough
+        .as_ref()
+        .and_then(|d| decoration(&d.brush))
+    {
+        node.set_strikethrough(strikethrough);
+    }
 }
 
 impl Editor {
@@ -46,6 +87,7 @@ impl Editor {
             font_cx: Default::default(),
             layout_cx: Default::default(),
             editor,
+            access: Default::default(),
             cursor_visible: Default::default(),
             start_time: Default::default(),
             blink_period: Default::default(),
@@ -310,7 +352,7 @@ impl Editor {
     pub fn handle_pointer_event(&mut self, ev: PointerEvent) -> bool {
         let mut drv = self.editor.driver(&mut self.font_cx, &mut self.layout_cx);
         match ev {
-            PointerEvent::Down {
+            PointerEvent::Down(PointerButtonEvent {
                 button: None | Some(PointerButton::Primary),
                 state:
                     PointerState {
@@ -320,7 +362,7 @@ impl Editor {
                         ..
                     },
                 ..
-            } => match count {
+            }) => match count {
                 2 => drv.select_word_at_point(position.x as f32 - INSET, position.y as f32 - INSET),
                 3 => drv.select_line_at_point(position.x as f32 - INSET, position.y as f32 - INSET),
                 1 if modifiers.shift() => drv.extend_selection_to_point(
@@ -346,11 +388,8 @@ impl Editor {
     }
 
     pub fn handle_accesskit_action_request(&mut self, req: &accesskit::ActionRequest) {
-        if req.action == accesskit::Action::SetTextSelection {
-            if let Some(accesskit::ActionData::SetTextSelection(selection)) = &req.data {
-                self.driver().select_from_accesskit(selection);
-            }
-        }
+        let mut drv = self.editor.driver(&mut self.font_cx, &mut self.layout_cx);
+        self.access.handle_action_request(&mut drv, req);
     }
 
     /// Return the current `Generation` of the layout.
@@ -369,7 +408,7 @@ impl Editor {
                 transform,
                 palette::css::STEEL_BLUE,
                 None,
-                &rect,
+                &convert_rect(&rect),
             );
         });
         if self.cursor_visible {
@@ -379,7 +418,7 @@ impl Editor {
                     transform,
                     palette::css::CADET_BLUE,
                     None,
-                    &cursor,
+                    &convert_rect(&cursor),
                 );
             }
         }
@@ -394,7 +433,7 @@ impl Editor {
                 // https://drafts.csswg.org/css-text-decor/#painting-order
                 if let Some(underline) = &style.underline {
                     let underline_brush = &style.brush;
-                    let run_metrics = glyph_run.run().metrics();
+                    let run_metrics = glyph_run.run().font_metrics();
                     let offset = match underline.offset {
                         Some(offset) => offset,
                         None => run_metrics.underline_offset,
@@ -438,7 +477,7 @@ impl Editor {
                     .transform(transform)
                     .glyph_transform(glyph_xform)
                     .font_size(font_size)
-                    .normalized_coords(run.normalized_coords())
+                    .normalized_coords(bytemuck::cast_slice(run.normalized_coords()))
                     .draw(
                         Fill::NonZero,
                         glyph_run.glyphs().map(|glyph| {
@@ -454,7 +493,7 @@ impl Editor {
                     );
                 if let Some(strikethrough) = &style.strikethrough {
                     let strikethrough_brush = &style.brush;
-                    let run_metrics = glyph_run.run().metrics();
+                    let run_metrics = glyph_run.run().font_metrics();
                     let offset = match strikethrough.offset {
                         Some(offset) => offset,
                         None => run_metrics.strikethrough_offset,
@@ -488,7 +527,15 @@ impl Editor {
 
     pub fn accessibility(&mut self, update: &mut TreeUpdate, node: &mut Node) {
         let mut drv = self.editor.driver(&mut self.font_cx, &mut self.layout_cx);
-        drv.accessibility(update, node, next_node_id, INSET.into(), INSET.into());
+        self.access.build_nodes(
+            &mut drv,
+            update,
+            node,
+            next_node_id,
+            INSET.into(),
+            INSET.into(),
+            set_accesskit_brush_properties,
+        );
     }
 }
 
