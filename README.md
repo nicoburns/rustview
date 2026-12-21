@@ -56,3 +56,16 @@ adb install -r examples/winit_demo/java/build/outputs/apk/debug/winit_demo-debug
 adb shell am start -n org.linebender.android.winitdemo/.DemoActivity
 adb logcat -s winit-demo
 ```
+
+### Blitz browser
+
+`examples/blitz_browser` packages the [Blitz](https://github.com/DioxusLabs/blitz) browser, running on `winit-android-view`. It needs a Blitz checkout with the `android-view` feature (by default in `../blitz`, or pass `-PblitzDir=`):
+
+```bash
+(cd ../blitz && cargo ndk -t x86_64 -o "$OLDPWD/examples/blitz_browser/java/src/main/jniLibs/" build -rp browser --lib --no-default-features --features android-view,cpu-softbuffer,cookies)
+./gradlew :blitz_browser:assembleDebug
+adb install -r examples/blitz_browser/java/build/outputs/apk/debug/blitz_browser-debug.apk
+adb shell am start -n org.linebender.android.blitzbrowser/.BrowserActivity
+```
+
+The browser can also be packaged by `dx` (which fetches `RustView` from JitPack), from `apps/browser/android-view` in the Blitz checkout: `dx build --android --renderer native --features cpu-softbuffer`.
