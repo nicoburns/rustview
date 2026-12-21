@@ -20,8 +20,7 @@ use std::{
 
 use crate::{
     accessibility::*, binder::*, callback_ctx::*, context::*, events::*, graphics::*, handle::*,
-    ime::*,
-    surface::*, util::*, view_configuration::*,
+    ime::*, surface::*, util::*, view_configuration::*,
 };
 
 #[repr(transparent)]
@@ -553,11 +552,13 @@ pub fn register_view_peer(peer: impl 'static + ViewPeer) -> jlong {
     id
 }
 
-pub fn register_view_class<'local, 'other_local>(
-    env: &mut JNIEnv<'local>,
-    class: impl Desc<'local, JClass<'other_local>>,
-    new_peer: for<'a> extern "system" fn(JNIEnv<'a>, View<'a>, Context<'a>) -> jlong,
-) {
+/// Registers the native methods of the `RustView` base class.
+///
+/// Only the first call in the process has an effect. [`register_view_class`] calls this, so
+/// it is only needed when a subclass's `newViewPeer` is bound without `register_view_class`
+/// (as an exported `Java_...` symbol, for example). It must run before any other native
+/// method of the view is called, which the start of `newViewPeer` guarantees.
+pub fn register_view_natives(env: &mut JNIEnv<'_>) {
     static REGISTER_BASE_NATIVES: Once = Once::new();
     REGISTER_BASE_NATIVES.call_once(|| {
         env.register_native_methods(
@@ -797,6 +798,14 @@ pub fn register_view_class<'local, 'other_local>(
         )
         .unwrap();
     });
+}
+
+pub fn register_view_class<'local, 'other_local>(
+    env: &mut JNIEnv<'local>,
+    class: impl Desc<'local, JClass<'other_local>>,
+    new_peer: for<'a> extern "system" fn(JNIEnv<'a>, View<'a>, Context<'a>) -> jlong,
+) {
+    register_view_natives(env);
     env.register_native_methods(
         class,
         &[NativeMethod {
