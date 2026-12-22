@@ -5,7 +5,7 @@ use jni::{
 };
 
 pub use crate::bindings::android::view::accessibility::AccessibilityNodeInfo;
-use crate::{bundle::*, callback_ctx::*, view::*};
+use crate::{Bundle, callback_ctx::*, view::*};
 
 #[allow(unused_variables)]
 pub trait AccessibilityNodeProvider {
