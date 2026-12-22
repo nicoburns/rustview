@@ -39,6 +39,7 @@ jbindgen android \
     --pattern 'android.os.Build$VERSION' \
     --pattern android.text.TextUtils \
     --pattern android.util.DisplayMetrics \
+    --pattern android.view.KeyCharacterMap \
     --pattern android.view.KeyEvent \
     --pattern android.view.MotionEvent \
     --pattern android.view.Surface \

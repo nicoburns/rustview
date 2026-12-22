@@ -7,6 +7,24 @@ use jni::bind_java_type;
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub KeyCharacterMap => "android.view.KeyCharacterMap",
+    methods {
+        static fn get_dead_char(accent: jint, c: jint) -> jint,
+    },
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub KeyCharacterMapKeyData => "android.view.KeyCharacterMap$KeyData",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 11, 0)")]
+    pub KeyCharacterMapUnavailableException => "android.view.KeyCharacterMap$UnavailableException",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
     pub KeyEvent => "android.view.KeyEvent",
     methods {
         fn get_action() -> jint,
@@ -361,6 +379,15 @@ pub fn jni_init(
     env: &::jni::Env,
     loader: &::jni::refs::LoaderContext,
 ) -> ::jni::errors::Result<()> {
+    if KeyCharacterMapAPI::is_available() {
+        KeyCharacterMapAPI::get(env, loader)?;
+    }
+    if KeyCharacterMapKeyDataAPI::is_available() {
+        KeyCharacterMapKeyDataAPI::get(env, loader)?;
+    }
+    if KeyCharacterMapUnavailableExceptionAPI::is_available() {
+        KeyCharacterMapUnavailableExceptionAPI::get(env, loader)?;
+    }
     if KeyEventAPI::is_available() {
         KeyEventAPI::get(env, loader)?;
     }

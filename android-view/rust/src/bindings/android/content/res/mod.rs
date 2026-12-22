@@ -8,6 +8,8 @@ bind_java_type! {
     fields {
         #[jni(requires = "crate::util::sdk_at_least(0, 17, 0)")]
         density_dpi: jint,
+        #[jni(requires = "crate::util::sdk_at_least(0, 8, 0)")]
+        ui_mode: jint,
     },
 }
 
@@ -15,9 +17,11 @@ bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
     pub Resources => "android.content.res.Resources",
     type_map = {
+        crate::bindings::android::content::res::Configuration => "android.content.res.Configuration",
         crate::bindings::android::util::DisplayMetrics => "android.util.DisplayMetrics",
     },
     methods {
+        fn get_configuration() -> crate::bindings::android::content::res::Configuration,
         fn get_dimension_pixel_size(id: jint) -> jint,
         fn get_display_metrics() -> crate::bindings::android::util::DisplayMetrics,
         fn get_identifier(name: JString, def_type: JString, def_package: JString) -> jint,
