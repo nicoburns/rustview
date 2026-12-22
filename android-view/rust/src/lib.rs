@@ -5,18 +5,18 @@ pub use ndk;
 
 mod accessibility;
 pub use accessibility::*;
-mod binder;
-pub use binder::*;
-mod bundle;
-pub use bundle::*;
+#[allow(warnings)]
+mod bindings;
+pub use bindings::android::{
+    graphics::Rect,
+    os::{Bundle, IBinder},
+};
 mod callback_ctx;
 pub use callback_ctx::*;
 mod context;
 pub use context::*;
 mod events;
 pub use events::*;
-mod graphics;
-pub use graphics::*;
 mod handle;
 pub use handle::*;
 mod ime;

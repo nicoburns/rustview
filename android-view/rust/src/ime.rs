@@ -1,11 +1,13 @@
 use jni::{
-    Env, EnvUnowned, jni_sig, jni_str,
-    objects::{JObject, JString},
+    Env,
+    errors::Result,
+    objects::JString,
     sys::{jboolean, jint, jlong},
 };
 use std::borrow::Cow;
 
-use crate::{binder::*, callback_ctx::*, events::KeyEvent, view::*};
+pub use crate::bindings::android::view::inputmethod::{EditorInfo, InputMethodManager};
+use crate::{bindings::android, callback_ctx::*, events::KeyEvent, view::*};
 
 pub const INPUT_TYPE_MASK_CLASS: u32 = 0x0000000f;
 pub const INPUT_TYPE_MASK_VARIATION: u32 = 0x00000ff0;
@@ -59,133 +61,6 @@ pub const IME_FLAG_FORCE_ASCII: u32 = 0x80000000;
 pub const CAP_MODE_CHARACTERS: u32 = INPUT_TYPE_TEXT_FLAG_CAP_CHARACTERS;
 pub const CAP_MODE_WORDS: u32 = INPUT_TYPE_TEXT_FLAG_CAP_WORDS;
 pub const CAP_MODE_SENTENCES: u32 = INPUT_TYPE_TEXT_FLAG_CAP_SENTENCES;
-
-#[repr(transparent)]
-pub struct InputMethodManager<'local>(pub JObject<'local>);
-
-impl<'local> InputMethodManager<'local> {
-    pub fn show_soft_input(&self, env: &mut Env<'local>, view: &View<'local>, flags: jint) -> bool {
-        env.call_method(
-            &self.0,
-            jni_str!("showSoftInput"),
-            jni_sig!("(Landroid/view/View;I)Z"),
-            &[(&view.0).into(), flags.into()],
-        )
-        .unwrap()
-        .z()
-        .unwrap()
-    }
-
-    pub fn hide_soft_input_from_window(
-        &self,
-        env: &mut Env<'local>,
-        window_token: &IBinder<'local>,
-        flags: jint,
-    ) -> bool {
-        env.call_method(
-            &self.0,
-            jni_str!("hideSoftInputFromWindow"),
-            jni_sig!("(Landroid/os/IBinder;I)Z"),
-            &[(&window_token.0).into(), flags.into()],
-        )
-        .unwrap()
-        .z()
-        .unwrap()
-    }
-
-    pub fn restart_input(&self, env: &mut Env<'local>, view: &View<'local>) {
-        env.call_method(
-            &self.0,
-            jni_str!("restartInput"),
-            jni_sig!("(Landroid/view/View;)V"),
-            &[(&view.0).into()],
-        )
-        .unwrap()
-        .v()
-        .unwrap();
-    }
-
-    pub fn update_selection(
-        &self,
-        env: &mut Env<'local>,
-        view: &View<'local>,
-        sel_start: jint,
-        sel_end: jint,
-        candidates_start: jint,
-        candidates_end: jint,
-    ) {
-        env.call_method(
-            &self.0,
-            jni_str!("updateSelection"),
-            jni_sig!("(Landroid/view/View;IIII)V"),
-            &[
-                (&view.0).into(),
-                sel_start.into(),
-                sel_end.into(),
-                candidates_start.into(),
-                candidates_end.into(),
-            ],
-        )
-        .unwrap()
-        .v()
-        .unwrap();
-    }
-}
-
-#[repr(transparent)]
-pub struct EditorInfo<'local>(pub JObject<'local>);
-
-impl<'local> EditorInfo<'local> {
-    pub fn set_input_type(&self, env: &mut Env<'local>, value: u32) {
-        env.set_field(
-            &self.0,
-            jni_str!("inputType"),
-            jni_sig!("I"),
-            (value as jint).into(),
-        )
-        .unwrap();
-    }
-
-    pub fn set_ime_options(&self, env: &mut Env<'local>, value: u32) {
-        env.set_field(
-            &self.0,
-            jni_str!("imeOptions"),
-            jni_sig!("I"),
-            (value as jint).into(),
-        )
-        .unwrap();
-    }
-
-    pub fn set_initial_sel_start(&self, env: &mut Env<'local>, value: jint) {
-        env.set_field(
-            &self.0,
-            jni_str!("initialSelStart"),
-            jni_sig!("I"),
-            value.into(),
-        )
-        .unwrap();
-    }
-
-    pub fn set_initial_sel_end(&self, env: &mut Env<'local>, value: jint) {
-        env.set_field(
-            &self.0,
-            jni_str!("initialSelEnd"),
-            jni_sig!("I"),
-            value.into(),
-        )
-        .unwrap();
-    }
-
-    pub fn set_initial_caps_mode(&self, env: &mut Env<'local>, value: u32) {
-        env.set_field(
-            &self.0,
-            jni_str!("initialCapsMode"),
-            jni_sig!("I"),
-            (value as jint).into(),
-        )
-        .unwrap();
-    }
-}
 
 #[allow(unused_variables)]
 pub trait InputConnection {
@@ -294,11 +169,11 @@ pub trait InputConnection {
 }
 
 fn with_input_connection<'local, F, T: Default>(
-    env: EnvUnowned<'local>,
+    env: &mut Env<'local>,
     view: View<'local>,
     id: jlong,
     f: F,
-) -> T
+) -> Result<T>
 where
     F: FnOnce(&mut CallbackCtx<'_, 'local>, &mut dyn InputConnection) -> T,
 {
@@ -310,24 +185,24 @@ where
     })
 }
 
-pub(crate) extern "system" fn on_create_input_connection<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn on_create_input_connection_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     out_attrs: EditorInfo<'local>,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| {
         ic.on_create_input_connection(ctx, &out_attrs);
         true
     })
 }
 
-pub(crate) extern "system" fn get_text_before_cursor<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn get_text_before_cursor_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     n: jint,
-) -> JString<'local> {
+) -> Result<JString<'local>> {
     with_input_connection(env, view, peer, |ctx, ic| {
         if let Some(result) = ic.text_before_cursor(ctx, n) {
             ctx.env.new_string(result).unwrap()
@@ -337,12 +212,12 @@ pub(crate) extern "system" fn get_text_before_cursor<'local>(
     })
 }
 
-pub(crate) extern "system" fn get_text_after_cursor<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn get_text_after_cursor_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     n: jint,
-) -> JString<'local> {
+) -> Result<JString<'local>> {
     with_input_connection(env, view, peer, |ctx, ic| {
         if let Some(result) = ic.text_after_cursor(ctx, n) {
             ctx.env.new_string(result).unwrap()
@@ -352,11 +227,11 @@ pub(crate) extern "system" fn get_text_after_cursor<'local>(
     })
 }
 
-pub(crate) extern "system" fn get_selected_text<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn get_selected_text_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
-) -> JString<'local> {
+) -> Result<JString<'local>> {
     with_input_connection(env, view, peer, |ctx, ic| {
         if let Some(result) = ic.selected_text(ctx) {
             ctx.env.new_string(result).unwrap()
@@ -366,182 +241,182 @@ pub(crate) extern "system" fn get_selected_text<'local>(
     })
 }
 
-pub(crate) extern "system" fn get_cursor_caps_mode<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn get_cursor_caps_mode_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     req_modes: jint,
-) -> jint {
+) -> Result<jint> {
     with_input_connection(env, view, peer, |ctx, ic| {
         ic.cursor_caps_mode(ctx, req_modes as u32) as jint
     })
 }
 
-pub(crate) extern "system" fn delete_surrounding_text<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn delete_surrounding_text_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     before_length: jint,
     after_length: jint,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| {
         ic.delete_surrounding_text(ctx, before_length, after_length)
     })
 }
 
-pub(crate) extern "system" fn delete_surrounding_text_in_code_points<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn delete_surrounding_text_in_code_points_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     before_length: jint,
     after_length: jint,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| {
         ic.delete_surrounding_text_in_code_points(ctx, before_length, after_length)
     })
 }
 
-pub(crate) extern "system" fn set_composing_text<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn set_composing_text_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     text: JString<'local>,
     new_cursor_position: jint,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| {
         let text = text.try_to_string(ctx.env).unwrap();
         ic.set_composing_text(ctx, &text, new_cursor_position)
     })
 }
 
-pub(crate) extern "system" fn set_composing_region<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn set_composing_region_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     start: jint,
     end: jint,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| {
         ic.set_composing_region(ctx, start, end)
     })
 }
 
-pub(crate) extern "system" fn finish_composing_text<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn finish_composing_text_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| ic.finish_composing_text(ctx))
 }
 
-pub(crate) extern "system" fn commit_text<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn commit_text_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     text: JString<'local>,
     new_cursor_position: jint,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| {
         let text = text.try_to_string(ctx.env).unwrap();
         ic.commit_text(ctx, &text, new_cursor_position)
     })
 }
 
-pub(crate) extern "system" fn set_selection<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn set_selection_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     start: jint,
     end: jint,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| ic.set_selection(ctx, start, end))
 }
 
-pub(crate) extern "system" fn perform_editor_action<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn perform_editor_action_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     editor_action: jint,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| {
         ic.perform_editor_action(ctx, editor_action)
     })
 }
 
-pub(crate) extern "system" fn perform_context_menu_action<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn perform_context_menu_action_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     id: jint,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| {
         ic.perform_context_menu_action(ctx, id)
     })
 }
 
-pub(crate) extern "system" fn begin_batch_edit<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn begin_batch_edit_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| ic.begin_batch_edit(ctx))
 }
 
-pub(crate) extern "system" fn end_batch_edit<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn end_batch_edit_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| ic.end_batch_edit(ctx))
 }
 
-pub(crate) extern "system" fn input_connection_send_key_event<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn input_connection_send_key_event_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     event: KeyEvent<'local>,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| ic.send_key_event(ctx, &event))
 }
 
-pub(crate) extern "system" fn input_connection_clear_meta_key_states<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn input_connection_clear_meta_key_states_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     states: jint,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| {
         ic.clear_meta_key_states(ctx, states)
     })
 }
 
-pub(crate) extern "system" fn input_connection_report_fullscreen_mode<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn input_connection_report_fullscreen_mode_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     enabled: jboolean,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| {
         ic.report_fullscreen_mode(ctx, enabled)
     })
 }
 
-pub(crate) extern "system" fn request_cursor_updates<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn request_cursor_updates_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     cursor_update_mode: jint,
-) -> jboolean {
+) -> Result<jboolean> {
     with_input_connection(env, view, peer, |ctx, ic| {
         ic.request_cursor_updates(ctx, cursor_update_mode)
     })
 }
 
-pub(crate) extern "system" fn close_input_connection<'local>(
-    env: EnvUnowned<'local>,
+pub(crate) fn close_input_connection_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
-) {
+) -> Result<()> {
     with_input_connection(env, view, peer, |ctx, ic| {
         ic.close_connection(ctx);
     })
@@ -549,17 +424,6 @@ pub(crate) extern "system" fn close_input_connection<'local>(
 
 pub fn caps_mode(env: &mut Env, text: &str, off: usize, req_modes: u32) -> u32 {
     let text = env.new_string(text).unwrap();
-    env.call_static_method(
-        jni_str!("android/text/TextUtils"),
-        jni_str!("getCapsMode"),
-        jni_sig!("(Ljava/lang/CharSequence;II)I"),
-        &[
-            (&text).into(),
-            (off as jint).into(),
-            (req_modes as jint).into(),
-        ],
-    )
-    .unwrap()
-    .i()
-    .unwrap() as u32
+    android::text::TextUtils::get_caps_mode(env, &text, off as jint, req_modes as jint).unwrap()
+        as u32
 }

@@ -134,7 +134,7 @@ impl ActivationHandler for EditorAccessTreeSource<'_> {
 
 fn show_soft_input<'local>(env: &mut Env<'local>, view: &View<'local>) {
     let imm = view.input_method_manager(env);
-    imm.show_soft_input(env, view, 0);
+    imm.show_soft_input(env, view, 0).unwrap();
 }
 
 struct EditorAccessActionHandler<'a, 'env, 'local> {
@@ -290,7 +290,7 @@ impl DemoViewPeer {
                 update
             }) {
                 ctx.push_dynamic_deferred_callback(move |env, view| {
-                    events.raise(env, &view.0).unwrap();
+                    events.raise(env, view).unwrap();
                 });
             }
 
@@ -308,7 +308,8 @@ impl DemoViewPeer {
                 };
                 ctx.push_dynamic_deferred_callback(move |env, view| {
                     let imm = view.input_method_manager(env);
-                    imm.update_selection(env, view, sel_start, sel_end, comp_start, comp_end);
+                    imm.update_selection(env, view, sel_start, sel_end, comp_start, comp_end)
+                        .unwrap();
                 });
             }
         }
@@ -485,15 +486,15 @@ impl ViewPeer for DemoViewPeer {
             render_surface: &self.render_surface,
             editor: &mut self.editor,
         };
-        let action = event.action(ctx.env);
-        let x = event.x(ctx.env);
-        let y = event.y(ctx.env);
+        let action = event.get_action(ctx.env).unwrap();
+        let x = event.get_x(ctx.env).unwrap();
+        let y = event.get_y(ctx.env).unwrap();
         if let Some(events) = self
             .access_adapter
             .on_hover_event(&mut tree_source, action, x, y)
         {
             ctx.push_dynamic_deferred_callback(move |env, view| {
-                events.raise(env, &view.0).unwrap();
+                events.raise(env, view).unwrap();
             });
             true
         } else {
@@ -525,10 +526,13 @@ impl ViewPeer for DemoViewPeer {
         editor.set_scale(1.0);
         editor.set_width(Some(width as f32 - 2_f32 * text::INSET));
         self.last_drawn_generation = Default::default();
-        let focused = ctx.view.is_focused(ctx.env);
+        let focused = ctx.view.is_focused(ctx.env).unwrap();
         self.update_cursor_state(ctx, focused);
 
-        let window = holder.surface(ctx.env).to_native_window(ctx.env);
+        let window = holder
+            .get_surface(ctx.env)
+            .unwrap()
+            .to_native_window(ctx.env);
         self.native_window = Some(window);
         self.create_surface(width as u32, height as u32);
 
@@ -576,16 +580,11 @@ impl AccessibilityNodeProvider for DemoViewPeer {
             render_surface: &self.render_surface,
             editor: &mut self.editor,
         };
-        AccessibilityNodeInfo(
-            self.access_adapter
-                .create_accessibility_node_info(
-                    &mut tree_source,
-                    ctx.env,
-                    &ctx.view.0,
-                    virtual_view_id,
-                )
-                .unwrap(),
-        )
+        let info = self
+            .access_adapter
+            .create_accessibility_node_info(&mut tree_source, ctx.env, &ctx.view, virtual_view_id)
+            .unwrap();
+        ctx.env.cast_local::<AccessibilityNodeInfo>(info).unwrap()
     }
 
     fn find_focus<'local>(
@@ -597,11 +596,11 @@ impl AccessibilityNodeProvider for DemoViewPeer {
             render_surface: &self.render_surface,
             editor: &mut self.editor,
         };
-        AccessibilityNodeInfo(
-            self.access_adapter
-                .find_focus(&mut tree_source, ctx.env, &ctx.view.0, focus_type)
-                .unwrap(),
-        )
+        let info = self
+            .access_adapter
+            .find_focus(&mut tree_source, ctx.env, &ctx.view, focus_type)
+            .unwrap();
+        ctx.env.cast_local::<AccessibilityNodeInfo>(info).unwrap()
     }
 
     fn perform_action<'local>(
@@ -612,7 +611,7 @@ impl AccessibilityNodeProvider for DemoViewPeer {
         arguments: &Bundle<'local>,
     ) -> bool {
         let Some(action) =
-            accesskit_android::PlatformAction::from_java(ctx.env, action, &arguments.0).unwrap()
+            accesskit_android::PlatformAction::from_java(ctx.env, action, arguments).unwrap()
         else {
             return false;
         };
@@ -625,7 +624,7 @@ impl AccessibilityNodeProvider for DemoViewPeer {
                 .perform_action(&mut action_handler, virtual_view_id, &action)
         {
             ctx.push_dynamic_deferred_callback(move |env, view| {
-                events.raise(env, &view.0).unwrap();
+                events.raise(env, view).unwrap();
             });
             self.enqueue_render_if_needed(ctx);
             true
@@ -641,25 +640,36 @@ impl InputConnection for DemoViewPeer {
         ctx: &mut CallbackCtx<'_, 'local>,
         out_attrs: &EditorInfo<'local>,
     ) {
-        out_attrs.set_input_type(
-            ctx.env,
-            INPUT_TYPE_CLASS_TEXT
-                | INPUT_TYPE_TEXT_FLAG_CAP_SENTENCES
-                | INPUT_TYPE_TEXT_FLAG_AUTO_CORRECT
-                | INPUT_TYPE_TEXT_FLAG_MULTI_LINE,
-        );
-        out_attrs.set_ime_options(
-            ctx.env,
-            IME_FLAG_NO_FULLSCREEN | IME_FLAG_NO_EXTRACT_UI | IME_FLAG_NO_ENTER_ACTION,
-        );
+        out_attrs
+            .set_input_type(
+                ctx.env,
+                (INPUT_TYPE_CLASS_TEXT
+                    | INPUT_TYPE_TEXT_FLAG_CAP_SENTENCES
+                    | INPUT_TYPE_TEXT_FLAG_AUTO_CORRECT
+                    | INPUT_TYPE_TEXT_FLAG_MULTI_LINE) as jint,
+            )
+            .unwrap();
+        out_attrs
+            .set_ime_options(
+                ctx.env,
+                (IME_FLAG_NO_FULLSCREEN | IME_FLAG_NO_EXTRACT_UI | IME_FLAG_NO_ENTER_ACTION)
+                    as jint,
+            )
+            .unwrap();
         let selection = self.editor.editor().raw_selection().text_range();
         let sel_start = self.editor.utf8_to_utf16_index(selection.start);
         let sel_end = self.editor.utf8_to_utf16_index(selection.end);
-        out_attrs.set_initial_sel_start(ctx.env, sel_start as jint);
-        out_attrs.set_initial_sel_end(ctx.env, sel_end as jint);
+        out_attrs
+            .set_initial_sel_start(ctx.env, sel_start as jint)
+            .unwrap();
+        out_attrs
+            .set_initial_sel_end(ctx.env, sel_end as jint)
+            .unwrap();
         let text = self.editor.editor().raw_text();
         let initial_caps_mode = caps_mode(ctx.env, text, sel_start, CAP_MODE_SENTENCES);
-        out_attrs.set_initial_caps_mode(ctx.env, initial_caps_mode);
+        out_attrs
+            .set_initial_caps_mode(ctx.env, initial_caps_mode as jint)
+            .unwrap();
         self.editor.driver().clear_compose();
         self.enqueue_render_if_needed(ctx);
         self.ime_active = true;
