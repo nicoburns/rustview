@@ -141,7 +141,8 @@ impl<'local> View<'local> {
         .unwrap()
     }
 
-    /// The position of this view's top left corner in its window, in pixels.
+    /// The position of this view's top left corner in its window, in pixels. Only meaningful
+    /// once [`View::root_view_size`] returns `Some`.
     pub fn location_in_window(&self, env: &mut Env<'local>) -> (jint, jint) {
         let location = JIntArray::new(env, 2).unwrap();
         self.get_location_in_window(env, &location).unwrap();
@@ -151,10 +152,12 @@ impl<'local> View<'local> {
     }
 
     /// The size in pixels of the root view of the window this view is attached to, which is
-    /// what window insets are relative to.
-    pub fn root_view_size(&self, env: &mut Env<'local>) -> (jint, jint) {
+    /// what window insets are relative to. `None` until the root view has been laid out.
+    pub fn root_view_size(&self, env: &mut Env<'local>) -> Option<(jint, jint)> {
         let root = self.get_root_view(env).unwrap();
-        (root.get_width(env).unwrap(), root.get_height(env).unwrap())
+        // `View.isLaidOut` is still false during the first `on_layout`, when the size is known.
+        let size = (root.get_width(env).unwrap(), root.get_height(env).unwrap());
+        (size != (0, 0)).then_some(size)
     }
 
     pub fn input_method_manager(&self, env: &mut Env<'local>) -> InputMethodManager<'local> {
@@ -264,6 +267,10 @@ pub trait ViewPeer {
     /// The window's insets changed (`View.onApplyWindowInsets`), for example because the soft
     /// keyboard was shown or hidden. [`View::window_insets`] has the new values. The view does
     /// not consume them.
+    ///
+    /// The first call usually comes before the first layout, when [`View::root_view_size`] is
+    /// `None`. To work out which part of the view the insets cover, do so both here and in
+    /// [`ViewPeer::on_layout`], which also covers the view being moved or resized.
     fn on_apply_window_insets(&mut self, ctx: &mut CallbackCtx) {}
 
     fn on_attached_to_window(&mut self, ctx: &mut CallbackCtx) {}
