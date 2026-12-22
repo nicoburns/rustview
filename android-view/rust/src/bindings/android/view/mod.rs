@@ -7,42 +7,31 @@ use jni::bind_java_type;
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub View => "android.view.View",
-    type_map = {
-        crate::bindings::android::content::Context => "android.content.Context",
-        crate::bindings::android::content::res::Resources => "android.content.res.Resources",
-        crate::bindings::android::os::IBinder => "android.os.IBinder",
-        crate::bindings::android::view::KeyEventCallback => "android.view.KeyEvent$Callback",
-    },
+    pub KeyEvent => "android.view.KeyEvent",
     methods {
-        fn get_context() -> crate::bindings::android::content::Context,
-        fn get_resources() -> crate::bindings::android::content::res::Resources,
-        fn get_window_token() -> crate::bindings::android::os::IBinder,
-        fn is_focused() -> jboolean,
+        fn get_action() -> jint,
+        fn get_device_id() -> jint,
+        fn get_down_time() -> jlong,
+        fn get_event_time() -> jlong,
+        fn get_flags() -> jint,
+        fn get_key_code() -> jint,
+        fn get_meta_state() -> jint,
+        fn get_repeat_count() -> jint,
+        fn get_scan_code() -> jint,
+        #[jni(requires = "crate::util::sdk_at_least(0, 9, 0)")]
+        fn get_source() -> jint,
+        fn get_unicode_char() -> jint,
     },
-    is_instance_of = {
-        crate::bindings::android::view::KeyEventCallback,
-    },
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 9, 0)")]
-    pub MotionEventPointerCoords => "android.view.MotionEvent$PointerCoords",
 }
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub Surface => "android.view.Surface",
+    pub KeyEventCallback => "android.view.KeyEvent$Callback",
 }
 
 bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 14, 0)")]
-    pub MotionEventPointerProperties => "android.view.MotionEvent$PointerProperties",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub ViewOnCreateContextMenuListener => "android.view.View$OnCreateContextMenuListener",
+    #[jni(requires = "crate::util::sdk_at_least(0, 5, 0)")]
+    pub KeyEventDispatcherState => "android.view.KeyEvent$DispatcherState",
 }
 
 bind_java_type! {
@@ -131,18 +120,85 @@ bind_java_type! {
 }
 
 bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 12, 0)")]
-    pub ViewOnGenericMotionListener => "android.view.View$OnGenericMotionListener",
+    #[jni(requires = "crate::util::sdk_at_least(0, 9, 0)")]
+    pub MotionEventPointerCoords => "android.view.MotionEvent$PointerCoords",
 }
 
 bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 23, 0)")]
-    pub ViewOnContextClickListener => "android.view.View$OnContextClickListener",
+    #[jni(requires = "crate::util::sdk_at_least(0, 14, 0)")]
+    pub MotionEventPointerProperties => "android.view.MotionEvent$PointerProperties",
 }
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub ViewOnLongClickListener => "android.view.View$OnLongClickListener",
+    pub Surface => "android.view.Surface",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub SurfaceHolder => "android.view.SurfaceHolder",
+    type_map = {
+        crate::bindings::android::view::Surface => "android.view.Surface",
+    },
+    methods {
+        fn get_surface() -> crate::bindings::android::view::Surface,
+    },
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub SurfaceHolderBadSurfaceTypeException => "android.view.SurfaceHolder$BadSurfaceTypeException",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub SurfaceHolderCallback => "android.view.SurfaceHolder$Callback",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 9, 0)")]
+    pub SurfaceHolderCallback2 => "android.view.SurfaceHolder$Callback2",
+    type_map = {
+        crate::bindings::android::view::SurfaceHolderCallback => "android.view.SurfaceHolder$Callback",
+    },
+    is_instance_of = {
+        crate::bindings::android::view::SurfaceHolderCallback,
+    },
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub SurfaceOutOfResourcesException => "android.view.Surface$OutOfResourcesException",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub View => "android.view.View",
+    type_map = {
+        crate::bindings::android::content::Context => "android.content.Context",
+        crate::bindings::android::content::res::Resources => "android.content.res.Resources",
+        crate::bindings::android::os::IBinder => "android.os.IBinder",
+        crate::bindings::android::view::KeyEventCallback => "android.view.KeyEvent$Callback",
+    },
+    methods {
+        fn get_context() -> crate::bindings::android::content::Context,
+        fn get_resources() -> crate::bindings::android::content::res::Resources,
+        fn get_window_token() -> crate::bindings::android::os::IBinder,
+        fn is_focused() -> jboolean,
+    },
+    is_instance_of = {
+        crate::bindings::android::view::KeyEventCallback,
+    },
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 14, 0)")]
+    pub ViewAccessibilityDelegate => "android.view.View$AccessibilityDelegate",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub ViewBaseSavedState => "android.view.View$BaseSavedState",
 }
 
 bind_java_type! {
@@ -182,128 +238,8 @@ bind_java_type! {
 }
 
 bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub SurfaceOutOfResourcesException => "android.view.Surface$OutOfResourcesException",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub KeyEvent => "android.view.KeyEvent",
-    methods {
-        fn get_action() -> jint,
-        fn get_device_id() -> jint,
-        fn get_down_time() -> jlong,
-        fn get_event_time() -> jlong,
-        fn get_flags() -> jint,
-        fn get_key_code() -> jint,
-        fn get_meta_state() -> jint,
-        fn get_repeat_count() -> jint,
-        fn get_scan_code() -> jint,
-        #[jni(requires = "crate::util::sdk_at_least(0, 9, 0)")]
-        fn get_source() -> jint,
-        fn get_unicode_char() -> jint,
-    },
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 28, 0)")]
-    pub ViewOnUnhandledKeyEventListener => "android.view.View$OnUnhandledKeyEventListener",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub SurfaceHolderBadSurfaceTypeException => "android.view.SurfaceHolder$BadSurfaceTypeException",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 14, 0)")]
-    pub ViewAccessibilityDelegate => "android.view.View$AccessibilityDelegate",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 11, 0)")]
-    pub ViewOnDragListener => "android.view.View$OnDragListener",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub ViewOnClickListener => "android.view.View$OnClickListener",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 12, 0)")]
-    pub ViewOnAttachStateChangeListener => "android.view.View$OnAttachStateChangeListener",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub KeyEventCallback => "android.view.KeyEvent$Callback",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub ViewOnKeyListener => "android.view.View$OnKeyListener",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub ViewOnFocusChangeListener => "android.view.View$OnFocusChangeListener",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 5, 0)")]
-    pub KeyEventDispatcherState => "android.view.KeyEvent$DispatcherState",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 11, 0)")]
-    pub ViewOnSystemUiVisibilityChangeListener => "android.view.View$OnSystemUiVisibilityChangeListener",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 23, 0)")]
-    pub ViewOnScrollChangeListener => "android.view.View$OnScrollChangeListener",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub ViewBaseSavedState => "android.view.View$BaseSavedState",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub ViewOnTouchListener => "android.view.View$OnTouchListener",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 14, 0)")]
-    pub ViewOnHoverListener => "android.view.View$OnHoverListener",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 11, 0)")]
-    pub ViewOnLayoutChangeListener => "android.view.View$OnLayoutChangeListener",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 9, 0)")]
-    pub SurfaceHolderCallback2 => "android.view.SurfaceHolder$Callback2",
-    type_map = {
-        crate::bindings::android::view::SurfaceHolderCallback => "android.view.SurfaceHolder$Callback",
-    },
-    is_instance_of = {
-        crate::bindings::android::view::SurfaceHolderCallback,
-    },
-}
-
-bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 11, 0)")]
     pub ViewDragShadowBuilder => "android.view.View$DragShadowBuilder",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 26, 0)")]
-    pub ViewOnCapturedPointerListener => "android.view.View$OnCapturedPointerListener",
 }
 
 bind_java_type! {
@@ -317,19 +253,83 @@ bind_java_type! {
 }
 
 bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub SurfaceHolderCallback => "android.view.SurfaceHolder$Callback",
+    #[jni(requires = "crate::util::sdk_at_least(0, 12, 0)")]
+    pub ViewOnAttachStateChangeListener => "android.view.View$OnAttachStateChangeListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 26, 0)")]
+    pub ViewOnCapturedPointerListener => "android.view.View$OnCapturedPointerListener",
 }
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub SurfaceHolder => "android.view.SurfaceHolder",
-    type_map = {
-        crate::bindings::android::view::Surface => "android.view.Surface",
-    },
-    methods {
-        fn get_surface() -> crate::bindings::android::view::Surface,
-    },
+    pub ViewOnClickListener => "android.view.View$OnClickListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 23, 0)")]
+    pub ViewOnContextClickListener => "android.view.View$OnContextClickListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub ViewOnCreateContextMenuListener => "android.view.View$OnCreateContextMenuListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 11, 0)")]
+    pub ViewOnDragListener => "android.view.View$OnDragListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub ViewOnFocusChangeListener => "android.view.View$OnFocusChangeListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 12, 0)")]
+    pub ViewOnGenericMotionListener => "android.view.View$OnGenericMotionListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 14, 0)")]
+    pub ViewOnHoverListener => "android.view.View$OnHoverListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub ViewOnKeyListener => "android.view.View$OnKeyListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 11, 0)")]
+    pub ViewOnLayoutChangeListener => "android.view.View$OnLayoutChangeListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub ViewOnLongClickListener => "android.view.View$OnLongClickListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 23, 0)")]
+    pub ViewOnScrollChangeListener => "android.view.View$OnScrollChangeListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 11, 0)")]
+    pub ViewOnSystemUiVisibilityChangeListener => "android.view.View$OnSystemUiVisibilityChangeListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub ViewOnTouchListener => "android.view.View$OnTouchListener",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 28, 0)")]
+    pub ViewOnUnhandledKeyEventListener => "android.view.View$OnUnhandledKeyEventListener",
 }
 
 /// Initialize all Java bindings in this module.
@@ -345,98 +345,56 @@ pub fn jni_init(
     env: &::jni::Env,
     loader: &::jni::refs::LoaderContext,
 ) -> ::jni::errors::Result<()> {
-    if ViewAPI::is_available() {
-        ViewAPI::get(env, loader)?;
-    }
-    if MotionEventPointerCoordsAPI::is_available() {
-        MotionEventPointerCoordsAPI::get(env, loader)?;
-    }
-    if SurfaceAPI::is_available() {
-        SurfaceAPI::get(env, loader)?;
-    }
-    if MotionEventPointerPropertiesAPI::is_available() {
-        MotionEventPointerPropertiesAPI::get(env, loader)?;
-    }
-    if ViewOnCreateContextMenuListenerAPI::is_available() {
-        ViewOnCreateContextMenuListenerAPI::get(env, loader)?;
-    }
-    if MotionEventAPI::is_available() {
-        MotionEventAPI::get(env, loader)?;
-    }
-    if ViewOnGenericMotionListenerAPI::is_available() {
-        ViewOnGenericMotionListenerAPI::get(env, loader)?;
-    }
-    if ViewOnContextClickListenerAPI::is_available() {
-        ViewOnContextClickListenerAPI::get(env, loader)?;
-    }
-    if ViewOnLongClickListenerAPI::is_available() {
-        ViewOnLongClickListenerAPI::get(env, loader)?;
-    }
-    if ViewConfigurationAPI::is_available() {
-        ViewConfigurationAPI::get(env, loader)?;
-    }
-    if SurfaceOutOfResourcesExceptionAPI::is_available() {
-        SurfaceOutOfResourcesExceptionAPI::get(env, loader)?;
-    }
     if KeyEventAPI::is_available() {
         KeyEventAPI::get(env, loader)?;
-    }
-    if ViewOnUnhandledKeyEventListenerAPI::is_available() {
-        ViewOnUnhandledKeyEventListenerAPI::get(env, loader)?;
-    }
-    if SurfaceHolderBadSurfaceTypeExceptionAPI::is_available() {
-        SurfaceHolderBadSurfaceTypeExceptionAPI::get(env, loader)?;
-    }
-    if ViewAccessibilityDelegateAPI::is_available() {
-        ViewAccessibilityDelegateAPI::get(env, loader)?;
-    }
-    if ViewOnDragListenerAPI::is_available() {
-        ViewOnDragListenerAPI::get(env, loader)?;
-    }
-    if ViewOnClickListenerAPI::is_available() {
-        ViewOnClickListenerAPI::get(env, loader)?;
-    }
-    if ViewOnAttachStateChangeListenerAPI::is_available() {
-        ViewOnAttachStateChangeListenerAPI::get(env, loader)?;
     }
     if KeyEventCallbackAPI::is_available() {
         KeyEventCallbackAPI::get(env, loader)?;
     }
-    if ViewOnKeyListenerAPI::is_available() {
-        ViewOnKeyListenerAPI::get(env, loader)?;
-    }
-    if ViewOnFocusChangeListenerAPI::is_available() {
-        ViewOnFocusChangeListenerAPI::get(env, loader)?;
-    }
     if KeyEventDispatcherStateAPI::is_available() {
         KeyEventDispatcherStateAPI::get(env, loader)?;
     }
-    if ViewOnSystemUiVisibilityChangeListenerAPI::is_available() {
-        ViewOnSystemUiVisibilityChangeListenerAPI::get(env, loader)?;
+    if MotionEventAPI::is_available() {
+        MotionEventAPI::get(env, loader)?;
     }
-    if ViewOnScrollChangeListenerAPI::is_available() {
-        ViewOnScrollChangeListenerAPI::get(env, loader)?;
+    if MotionEventPointerCoordsAPI::is_available() {
+        MotionEventPointerCoordsAPI::get(env, loader)?;
     }
-    if ViewBaseSavedStateAPI::is_available() {
-        ViewBaseSavedStateAPI::get(env, loader)?;
+    if MotionEventPointerPropertiesAPI::is_available() {
+        MotionEventPointerPropertiesAPI::get(env, loader)?;
     }
-    if ViewOnTouchListenerAPI::is_available() {
-        ViewOnTouchListenerAPI::get(env, loader)?;
+    if SurfaceAPI::is_available() {
+        SurfaceAPI::get(env, loader)?;
     }
-    if ViewOnHoverListenerAPI::is_available() {
-        ViewOnHoverListenerAPI::get(env, loader)?;
+    if SurfaceHolderAPI::is_available() {
+        SurfaceHolderAPI::get(env, loader)?;
     }
-    if ViewOnLayoutChangeListenerAPI::is_available() {
-        ViewOnLayoutChangeListenerAPI::get(env, loader)?;
+    if SurfaceHolderBadSurfaceTypeExceptionAPI::is_available() {
+        SurfaceHolderBadSurfaceTypeExceptionAPI::get(env, loader)?;
     }
     if SurfaceHolderCallback2API::is_available() {
         SurfaceHolderCallback2API::get(env, loader)?;
     }
+    if SurfaceHolderCallbackAPI::is_available() {
+        SurfaceHolderCallbackAPI::get(env, loader)?;
+    }
+    if SurfaceOutOfResourcesExceptionAPI::is_available() {
+        SurfaceOutOfResourcesExceptionAPI::get(env, loader)?;
+    }
+    if ViewAPI::is_available() {
+        ViewAPI::get(env, loader)?;
+    }
+    if ViewAccessibilityDelegateAPI::is_available() {
+        ViewAccessibilityDelegateAPI::get(env, loader)?;
+    }
+    if ViewBaseSavedStateAPI::is_available() {
+        ViewBaseSavedStateAPI::get(env, loader)?;
+    }
+    if ViewConfigurationAPI::is_available() {
+        ViewConfigurationAPI::get(env, loader)?;
+    }
     if ViewDragShadowBuilderAPI::is_available() {
         ViewDragShadowBuilderAPI::get(env, loader)?;
-    }
-    if ViewOnCapturedPointerListenerAPI::is_available() {
-        ViewOnCapturedPointerListenerAPI::get(env, loader)?;
     }
     if ViewMeasureSpecAPI::is_available() {
         ViewMeasureSpecAPI::get(env, loader)?;
@@ -444,11 +402,53 @@ pub fn jni_init(
     if ViewOnApplyWindowInsetsListenerAPI::is_available() {
         ViewOnApplyWindowInsetsListenerAPI::get(env, loader)?;
     }
-    if SurfaceHolderCallbackAPI::is_available() {
-        SurfaceHolderCallbackAPI::get(env, loader)?;
+    if ViewOnAttachStateChangeListenerAPI::is_available() {
+        ViewOnAttachStateChangeListenerAPI::get(env, loader)?;
     }
-    if SurfaceHolderAPI::is_available() {
-        SurfaceHolderAPI::get(env, loader)?;
+    if ViewOnCapturedPointerListenerAPI::is_available() {
+        ViewOnCapturedPointerListenerAPI::get(env, loader)?;
+    }
+    if ViewOnClickListenerAPI::is_available() {
+        ViewOnClickListenerAPI::get(env, loader)?;
+    }
+    if ViewOnContextClickListenerAPI::is_available() {
+        ViewOnContextClickListenerAPI::get(env, loader)?;
+    }
+    if ViewOnCreateContextMenuListenerAPI::is_available() {
+        ViewOnCreateContextMenuListenerAPI::get(env, loader)?;
+    }
+    if ViewOnDragListenerAPI::is_available() {
+        ViewOnDragListenerAPI::get(env, loader)?;
+    }
+    if ViewOnFocusChangeListenerAPI::is_available() {
+        ViewOnFocusChangeListenerAPI::get(env, loader)?;
+    }
+    if ViewOnGenericMotionListenerAPI::is_available() {
+        ViewOnGenericMotionListenerAPI::get(env, loader)?;
+    }
+    if ViewOnHoverListenerAPI::is_available() {
+        ViewOnHoverListenerAPI::get(env, loader)?;
+    }
+    if ViewOnKeyListenerAPI::is_available() {
+        ViewOnKeyListenerAPI::get(env, loader)?;
+    }
+    if ViewOnLayoutChangeListenerAPI::is_available() {
+        ViewOnLayoutChangeListenerAPI::get(env, loader)?;
+    }
+    if ViewOnLongClickListenerAPI::is_available() {
+        ViewOnLongClickListenerAPI::get(env, loader)?;
+    }
+    if ViewOnScrollChangeListenerAPI::is_available() {
+        ViewOnScrollChangeListenerAPI::get(env, loader)?;
+    }
+    if ViewOnSystemUiVisibilityChangeListenerAPI::is_available() {
+        ViewOnSystemUiVisibilityChangeListenerAPI::get(env, loader)?;
+    }
+    if ViewOnTouchListenerAPI::is_available() {
+        ViewOnTouchListenerAPI::get(env, loader)?;
+    }
+    if ViewOnUnhandledKeyEventListenerAPI::is_available() {
+        ViewOnUnhandledKeyEventListenerAPI::get(env, loader)?;
     }
     accessibility::jni_init(env, loader)?;
     inputmethod::jni_init(env, loader)?;

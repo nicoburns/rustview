@@ -4,21 +4,6 @@ use jni::bind_java_type;
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub Bundle => "android.os.Bundle",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub IBinderDeathRecipient => "android.os.IBinder$DeathRecipient",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub IBinder => "android.os.IBinder",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
     pub BuildVERSION => "android.os.Build$VERSION",
     fields {
         #[jni(requires = "crate::util::sdk_at_least(0, 4, 0)")]
@@ -28,6 +13,21 @@ bind_java_type! {
             get = SDK_INT,
         },
     },
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub Bundle => "android.os.Bundle",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub IBinder => "android.os.IBinder",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub IBinderDeathRecipient => "android.os.IBinder$DeathRecipient",
 }
 
 /// Initialize all Java bindings in this module.
@@ -43,17 +43,17 @@ pub fn jni_init(
     env: &::jni::Env,
     loader: &::jni::refs::LoaderContext,
 ) -> ::jni::errors::Result<()> {
+    if BuildVERSIONAPI::is_available() {
+        BuildVERSIONAPI::get(env, loader)?;
+    }
     if BundleAPI::is_available() {
         BundleAPI::get(env, loader)?;
-    }
-    if IBinderDeathRecipientAPI::is_available() {
-        IBinderDeathRecipientAPI::get(env, loader)?;
     }
     if IBinderAPI::is_available() {
         IBinderAPI::get(env, loader)?;
     }
-    if BuildVERSIONAPI::is_available() {
-        BuildVERSIONAPI::get(env, loader)?;
+    if IBinderDeathRecipientAPI::is_available() {
+        IBinderDeathRecipientAPI::get(env, loader)?;
     }
     Ok(())
 }
