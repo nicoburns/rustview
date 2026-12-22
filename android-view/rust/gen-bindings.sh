@@ -4,7 +4,11 @@
 # Only the members listed in `bindings-members.txt` are bound. To call something new, add its DEX
 # signature there (and its class below, if it is a new class), then rerun this script.
 #
-# Requires `jbindgen` 0.2.0 on the PATH and `ANDROID_HOME` pointing at an SDK with API 35 installed.
+# Requires `ANDROID_HOME` pointing at an SDK with API 35 installed, and `jbindgen` on the PATH. We use
+# a fork until a release has its fix for generating classes in a random order:
+#
+#     cargo install jbindgen --git https://github.com/DioxusLabs/jbindgen \
+#         --rev 0d762b649a8d77d4d6a1452528f8a3e7453dc90a
 set -eu
 cd "$(dirname "$0")"
 
@@ -40,9 +44,3 @@ jbindgen android \
     --pattern android.view.inputmethod.InputMethodManager
 
 cargo fmt
-
-# jbindgen writes classes in a random order, so sort them to make the output reproducible.
-find src/bindings -name '*.rs' -exec perl -0777 -i -pe '
-    s{((?:^bind_java_type! \{\n.*?^\}\n\n)+)}{join "", sort { ($a =~ /pub (\w+) =>/)[0] cmp ($b =~ /pub (\w+) =>/)[0] } $1 =~ /^bind_java_type! \{\n.*?^\}\n\n/gms}gmse;
-    s{((?:^    if \w+API::is_available\(\) \{\n.*?^    \}\n)+)}{join "", sort { $a cmp $b } $1 =~ /^    if .*?^    \}\n/gms}gmse;
-' {} +

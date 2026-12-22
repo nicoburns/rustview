@@ -22,7 +22,10 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" > /dev/null
         shell: bash {0}
       - name: Install jbindgen
-        run: cargo install jbindgen --version 0.2.0 --locked
+        run: >
+          cargo install jbindgen
+          --git https://github.com/DioxusLabs/jbindgen
+          --rev 0d762b649a8d77d4d6a1452528f8a3e7453dc90a
       - name: Regenerate the bindings
         run: ./android-view/rust/gen-bindings.sh
       - name: Check for differences

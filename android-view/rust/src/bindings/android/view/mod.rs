@@ -136,6 +136,11 @@ bind_java_type! {
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub SurfaceOutOfResourcesException => "android.view.Surface$OutOfResourcesException",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
     pub SurfaceHolder => "android.view.SurfaceHolder",
     type_map = {
         crate::bindings::android::view::Surface => "android.view.Surface",
@@ -168,11 +173,6 @@ bind_java_type! {
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub SurfaceOutOfResourcesException => "android.view.Surface$OutOfResourcesException",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
     pub View => "android.view.View",
     type_map = {
         crate::bindings::android::content::Context => "android.content.Context",
@@ -199,42 +199,6 @@ bind_java_type! {
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
     pub ViewBaseSavedState => "android.view.View$BaseSavedState",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub ViewConfiguration => "android.view.ViewConfiguration",
-    type_map = {
-        crate::bindings::android::content::Context => "android.content.Context",
-        crate::bindings::android::view::ViewConfiguration => "android.view.ViewConfiguration",
-    },
-    methods {
-        #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
-        static fn get(context: crate::bindings::android::content::Context) -> crate::bindings::android::view::ViewConfiguration,
-        #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
-        static fn get_double_tap_timeout() -> jint,
-        static fn get_long_press_timeout() -> jint,
-        #[jni(requires = "crate::util::sdk_at_least(0, 31, 0)")]
-        static fn get_multi_press_timeout() -> jint,
-        #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
-        fn get_scaled_double_tap_slop() -> jint,
-        #[jni(requires = "crate::util::sdk_at_least(0, 4, 0)")]
-        fn get_scaled_maximum_fling_velocity() -> jint,
-        #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
-        fn get_scaled_minimum_fling_velocity() -> jint,
-        #[jni(requires = "crate::util::sdk_at_least(0, 29, 0)")]
-        fn get_scaled_minimum_scaling_span() -> jint,
-        #[jni(requires = "crate::util::sdk_at_least(0, 8, 0)")]
-        fn get_scaled_paging_touch_slop() -> jint,
-        #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
-        fn get_scaled_scroll_bar_size() -> jint,
-        #[jni(requires = "crate::util::sdk_at_least(0, 5, 0)")]
-        static fn get_scroll_bar_fade_duration() -> jint,
-        #[jni(requires = "crate::util::sdk_at_least(0, 5, 0)")]
-        static fn get_scroll_default_delay() -> jint,
-        static fn get_scroll_friction() -> jfloat,
-        static fn get_tap_timeout() -> jint,
-    },
 }
 
 bind_java_type! {
@@ -332,6 +296,42 @@ bind_java_type! {
     pub ViewOnUnhandledKeyEventListener => "android.view.View$OnUnhandledKeyEventListener",
 }
 
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub ViewConfiguration => "android.view.ViewConfiguration",
+    type_map = {
+        crate::bindings::android::content::Context => "android.content.Context",
+        crate::bindings::android::view::ViewConfiguration => "android.view.ViewConfiguration",
+    },
+    methods {
+        #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
+        static fn get(context: crate::bindings::android::content::Context) -> crate::bindings::android::view::ViewConfiguration,
+        #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
+        static fn get_double_tap_timeout() -> jint,
+        static fn get_long_press_timeout() -> jint,
+        #[jni(requires = "crate::util::sdk_at_least(0, 31, 0)")]
+        static fn get_multi_press_timeout() -> jint,
+        #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
+        fn get_scaled_double_tap_slop() -> jint,
+        #[jni(requires = "crate::util::sdk_at_least(0, 4, 0)")]
+        fn get_scaled_maximum_fling_velocity() -> jint,
+        #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
+        fn get_scaled_minimum_fling_velocity() -> jint,
+        #[jni(requires = "crate::util::sdk_at_least(0, 29, 0)")]
+        fn get_scaled_minimum_scaling_span() -> jint,
+        #[jni(requires = "crate::util::sdk_at_least(0, 8, 0)")]
+        fn get_scaled_paging_touch_slop() -> jint,
+        #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
+        fn get_scaled_scroll_bar_size() -> jint,
+        #[jni(requires = "crate::util::sdk_at_least(0, 5, 0)")]
+        static fn get_scroll_bar_fade_duration() -> jint,
+        #[jni(requires = "crate::util::sdk_at_least(0, 5, 0)")]
+        static fn get_scroll_default_delay() -> jint,
+        static fn get_scroll_friction() -> jfloat,
+        static fn get_tap_timeout() -> jint,
+    },
+}
+
 /// Initialize all Java bindings in this module.
 ///
 /// This loads and caches JClass references and method/field IDs for all
@@ -366,20 +366,20 @@ pub fn jni_init(
     if SurfaceAPI::is_available() {
         SurfaceAPI::get(env, loader)?;
     }
+    if SurfaceOutOfResourcesExceptionAPI::is_available() {
+        SurfaceOutOfResourcesExceptionAPI::get(env, loader)?;
+    }
     if SurfaceHolderAPI::is_available() {
         SurfaceHolderAPI::get(env, loader)?;
     }
     if SurfaceHolderBadSurfaceTypeExceptionAPI::is_available() {
         SurfaceHolderBadSurfaceTypeExceptionAPI::get(env, loader)?;
     }
-    if SurfaceHolderCallback2API::is_available() {
-        SurfaceHolderCallback2API::get(env, loader)?;
-    }
     if SurfaceHolderCallbackAPI::is_available() {
         SurfaceHolderCallbackAPI::get(env, loader)?;
     }
-    if SurfaceOutOfResourcesExceptionAPI::is_available() {
-        SurfaceOutOfResourcesExceptionAPI::get(env, loader)?;
+    if SurfaceHolderCallback2API::is_available() {
+        SurfaceHolderCallback2API::get(env, loader)?;
     }
     if ViewAPI::is_available() {
         ViewAPI::get(env, loader)?;
@@ -389,9 +389,6 @@ pub fn jni_init(
     }
     if ViewBaseSavedStateAPI::is_available() {
         ViewBaseSavedStateAPI::get(env, loader)?;
-    }
-    if ViewConfigurationAPI::is_available() {
-        ViewConfigurationAPI::get(env, loader)?;
     }
     if ViewDragShadowBuilderAPI::is_available() {
         ViewDragShadowBuilderAPI::get(env, loader)?;
@@ -449,6 +446,9 @@ pub fn jni_init(
     }
     if ViewOnUnhandledKeyEventListenerAPI::is_available() {
         ViewOnUnhandledKeyEventListenerAPI::get(env, loader)?;
+    }
+    if ViewConfigurationAPI::is_available() {
+        ViewConfigurationAPI::get(env, loader)?;
     }
     accessibility::jni_init(env, loader)?;
     inputmethod::jni_init(env, loader)?;
