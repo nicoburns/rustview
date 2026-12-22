@@ -18,14 +18,14 @@ bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
     pub InputMethodManager => "android.view.inputmethod.InputMethodManager",
     type_map = {
-        crate::sdk::android::os::IBinder => "android.os.IBinder",
-        crate::sdk::android::view::View => "android.view.View",
+        crate::bindings::android::os::IBinder => "android.os.IBinder",
+        crate::bindings::android::view::View => "android.view.View",
     },
     methods {
-        fn hide_soft_input_from_window(window_token: crate::sdk::android::os::IBinder, flags: jint) -> jboolean,
-        fn restart_input(view: crate::sdk::android::view::View),
-        fn show_soft_input(view: crate::sdk::android::view::View, flags: jint) -> jboolean,
-        fn update_selection(view: crate::sdk::android::view::View, sel_start: jint, sel_end: jint, candidates_start: jint, candidates_end: jint),
+        fn hide_soft_input_from_window(window_token: crate::bindings::android::os::IBinder, flags: jint) -> jboolean,
+        fn restart_input(view: crate::bindings::android::view::View),
+        fn show_soft_input(view: crate::bindings::android::view::View, flags: jint) -> jboolean,
+        fn update_selection(view: crate::bindings::android::view::View, sel_start: jint, sel_end: jint, candidates_start: jint, candidates_end: jint),
     },
 }
 

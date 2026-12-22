@@ -1,1 +1,1 @@
-pub use crate::sdk::android::os::Bundle;
+pub use crate::bindings::android::os::Bundle;

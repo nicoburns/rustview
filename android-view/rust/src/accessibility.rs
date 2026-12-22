@@ -4,7 +4,7 @@ use jni::{
     sys::{jboolean, jint, jlong},
 };
 
-pub use crate::sdk::android::view::accessibility::AccessibilityNodeInfo;
+pub use crate::bindings::android::view::accessibility::AccessibilityNodeInfo;
 use crate::{bundle::*, callback_ctx::*, view::*};
 
 #[allow(unused_variables)]

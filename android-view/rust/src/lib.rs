@@ -24,7 +24,7 @@ pub use ime::*;
 mod surface;
 pub use surface::*;
 #[allow(warnings)]
-mod sdk;
+mod bindings;
 mod util;
 mod view;
 pub use view::*;

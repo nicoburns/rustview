@@ -5,21 +5,21 @@ pub mod res;
 use jni::bind_java_type;
 
 bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 34, 0)")]
-    pub ContextBindServiceFlags => "android.content.Context$BindServiceFlags",
-}
-
-bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
     pub Context => "android.content.Context",
     type_map = {
-        crate::sdk::android::content::Context => "android.content.Context",
-        crate::sdk::android::content::res::Resources => "android.content.res.Resources",
+        crate::bindings::android::content::Context => "android.content.Context",
+        crate::bindings::android::content::res::Resources => "android.content.res.Resources",
     },
     methods {
-        fn get_application_context() -> crate::sdk::android::content::Context,
-        fn get_resources() -> crate::sdk::android::content::res::Resources,
+        fn get_application_context() -> crate::bindings::android::content::Context,
+        fn get_resources() -> crate::bindings::android::content::res::Resources,
     },
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 34, 0)")]
+    pub ContextBindServiceFlags => "android.content.Context$BindServiceFlags",
 }
 
 /// Initialize all Java bindings in this module.
@@ -35,11 +35,11 @@ pub fn jni_init(
     env: &::jni::Env,
     loader: &::jni::refs::LoaderContext,
 ) -> ::jni::errors::Result<()> {
-    if ContextBindServiceFlagsAPI::is_available() {
-        ContextBindServiceFlagsAPI::get(env, loader)?;
-    }
     if ContextAPI::is_available() {
         ContextAPI::get(env, loader)?;
+    }
+    if ContextBindServiceFlagsAPI::is_available() {
+        ContextBindServiceFlagsAPI::get(env, loader)?;
     }
     res::jni_init(env, loader)?;
     Ok(())

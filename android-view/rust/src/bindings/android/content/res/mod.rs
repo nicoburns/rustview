@@ -13,11 +13,6 @@ bind_java_type! {
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub ResourcesNotFoundException => "android.content.res.Resources$NotFoundException",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
     pub ResourcesTheme => "android.content.res.Resources$Theme",
 }
 
@@ -25,13 +20,18 @@ bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
     pub Resources => "android.content.res.Resources",
     type_map = {
-        crate::sdk::android::util::DisplayMetrics => "android.util.DisplayMetrics",
+        crate::bindings::android::util::DisplayMetrics => "android.util.DisplayMetrics",
     },
     methods {
         fn get_dimension_pixel_size(id: jint) -> jint,
-        fn get_display_metrics() -> crate::sdk::android::util::DisplayMetrics,
+        fn get_display_metrics() -> crate::bindings::android::util::DisplayMetrics,
         fn get_identifier(name: JString, def_type: JString, def_package: JString) -> jint,
     },
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub ResourcesNotFoundException => "android.content.res.Resources$NotFoundException",
 }
 
 /// Initialize all Java bindings in this module.
@@ -50,14 +50,14 @@ pub fn jni_init(
     if ConfigurationAPI::is_available() {
         ConfigurationAPI::get(env, loader)?;
     }
-    if ResourcesNotFoundExceptionAPI::is_available() {
-        ResourcesNotFoundExceptionAPI::get(env, loader)?;
-    }
     if ResourcesThemeAPI::is_available() {
         ResourcesThemeAPI::get(env, loader)?;
     }
     if ResourcesAPI::is_available() {
         ResourcesAPI::get(env, loader)?;
+    }
+    if ResourcesNotFoundExceptionAPI::is_available() {
+        ResourcesNotFoundExceptionAPI::get(env, loader)?;
     }
     Ok(())
 }

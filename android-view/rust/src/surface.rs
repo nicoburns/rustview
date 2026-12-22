@@ -1,6 +1,6 @@
 use jni::Env;
 
-pub use crate::sdk::android::view::{Surface, SurfaceHolder};
+pub use crate::bindings::android::view::{Surface, SurfaceHolder};
 use ndk::native_window::NativeWindow;
 
 impl<'local> Surface<'local> {

@@ -23,7 +23,7 @@ pub(crate) fn sdk_int() -> i32 {
 }
 
 /// Whether the device has at least the given version of an SDK, where SDK 0 is the Android
-/// platform and `major` its API level. Used by the generated bindings in [`crate::sdk`].
+/// platform and `major` its API level. Used by the generated bindings in [`crate::bindings`].
 pub(crate) fn sdk_at_least(sdk: u32, major: u32, _minor: u32) -> bool {
     sdk == 0 && sdk_int() >= major as i32
 }

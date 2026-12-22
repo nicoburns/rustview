@@ -1,7 +1,7 @@
 #!/bin/sh
-# Regenerates `src/sdk` with jbindgen (https://github.com/jni-rs/jbindgen).
+# Regenerates `src/bindings` with jbindgen (https://github.com/jni-rs/jbindgen).
 #
-# Only the members listed in `sdk-members.txt` are bound. To call something new, add its DEX
+# Only the members listed in `bindings-members.txt` are bound. To call something new, add its DEX
 # signature there (and its class below, if it is a new class), then rerun this script.
 #
 # Requires `jbindgen` on the PATH and `ANDROID_HOME` pointing at an SDK with API 35 installed.
@@ -11,15 +11,15 @@ cd "$(dirname "$0")"
 allowlist=$(mktemp)
 trap 'rm -f "$allowlist"' EXIT
 # jbindgen's member filter takes the format of Android's `hiddenapi-flags.csv`.
-sed 's/$/,public-api/' sdk-members.txt > "$allowlist"
+sed 's/$/,public-api/' bindings-members.txt > "$allowlist"
 
-rm -rf src/sdk
+rm -rf src/bindings
 jbindgen android \
     --api-level 35 \
-    --root crate::sdk \
+    --root crate::bindings \
     --api-check crate::util::sdk_at_least \
     --hiddenapi-flags "$allowlist" \
-    --output-dir src/sdk \
+    --output-dir src/bindings \
     --pattern android.content.Context \
     --pattern android.content.res.Configuration \
     --pattern android.content.res.Resources \

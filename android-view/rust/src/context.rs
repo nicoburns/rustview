@@ -2,7 +2,7 @@ use std::sync::Once;
 
 use jni::{Env, refs::Reference};
 
-pub use crate::sdk::android::{
+pub use crate::bindings::android::{
     content::{
         Context,
         res::{Configuration, Resources},

@@ -2,7 +2,7 @@
 
 use jni::{Env, errors::Error, jni_sig, jni_str, objects::JObject, strings::JNIStr, sys::jint};
 
-use crate::sdk::android::{content::Context, view::ViewConfiguration as SdkViewConfiguration};
+use crate::bindings::android::{content::Context, view::ViewConfiguration as SdkViewConfiguration};
 use crate::util::sdk_int;
 use crate::view::View;
 

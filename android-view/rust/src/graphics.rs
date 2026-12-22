@@ -1,1 +1,1 @@
-pub use crate::sdk::android::graphics::Rect;
+pub use crate::bindings::android::graphics::Rect;

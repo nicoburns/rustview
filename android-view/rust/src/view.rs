@@ -20,7 +20,7 @@ use std::{
     },
 };
 
-pub use crate::sdk::android::view::View;
+pub use crate::bindings::android::view::View;
 use crate::{
     accessibility::*, bundle::*, callback_ctx::*, context::*, events::*, graphics::*, handle::*,
     ime::*, surface::*, view_configuration::*,

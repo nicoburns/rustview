@@ -3,8 +3,13 @@
 use jni::bind_java_type;
 
 bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 33, 0)")]
-    pub AccessibilityNodeInfoCollectionItemInfoBuilder => "android.view.accessibility.AccessibilityNodeInfo$CollectionItemInfo$Builder",
+    #[jni(requires = "crate::util::sdk_at_least(0, 29, 0)")]
+    pub AccessibilityNodeInfoTouchDelegateInfo => "android.view.accessibility.AccessibilityNodeInfo$TouchDelegateInfo",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 19, 0)")]
+    pub AccessibilityNodeInfoRangeInfo => "android.view.accessibility.AccessibilityNodeInfo$RangeInfo",
 }
 
 bind_java_type! {
@@ -23,16 +28,6 @@ bind_java_type! {
 }
 
 bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 14, 0)")]
-    pub AccessibilityNodeInfo => "android.view.accessibility.AccessibilityNodeInfo",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 29, 0)")]
-    pub AccessibilityNodeInfoTouchDelegateInfo => "android.view.accessibility.AccessibilityNodeInfo$TouchDelegateInfo",
-}
-
-bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 30, 0)")]
     pub AccessibilityNodeInfoExtraRenderingInfo => "android.view.accessibility.AccessibilityNodeInfo$ExtraRenderingInfo",
 }
@@ -43,8 +38,13 @@ bind_java_type! {
 }
 
 bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 19, 0)")]
-    pub AccessibilityNodeInfoRangeInfo => "android.view.accessibility.AccessibilityNodeInfo$RangeInfo",
+    #[jni(requires = "crate::util::sdk_at_least(0, 33, 0)")]
+    pub AccessibilityNodeInfoCollectionItemInfoBuilder => "android.view.accessibility.AccessibilityNodeInfo$CollectionItemInfo$Builder",
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 14, 0)")]
+    pub AccessibilityNodeInfo => "android.view.accessibility.AccessibilityNodeInfo",
 }
 
 /// Initialize all Java bindings in this module.
@@ -60,8 +60,11 @@ pub fn jni_init(
     env: &::jni::Env,
     loader: &::jni::refs::LoaderContext,
 ) -> ::jni::errors::Result<()> {
-    if AccessibilityNodeInfoCollectionItemInfoBuilderAPI::is_available() {
-        AccessibilityNodeInfoCollectionItemInfoBuilderAPI::get(env, loader)?;
+    if AccessibilityNodeInfoTouchDelegateInfoAPI::is_available() {
+        AccessibilityNodeInfoTouchDelegateInfoAPI::get(env, loader)?;
+    }
+    if AccessibilityNodeInfoRangeInfoAPI::is_available() {
+        AccessibilityNodeInfoRangeInfoAPI::get(env, loader)?;
     }
     if AccessibilityNodeInfoCollectionItemInfoAPI::is_available() {
         AccessibilityNodeInfoCollectionItemInfoAPI::get(env, loader)?;
@@ -72,20 +75,17 @@ pub fn jni_init(
     if AccessibilityNodeInfoCollectionInfoAPI::is_available() {
         AccessibilityNodeInfoCollectionInfoAPI::get(env, loader)?;
     }
-    if AccessibilityNodeInfoAPI::is_available() {
-        AccessibilityNodeInfoAPI::get(env, loader)?;
-    }
-    if AccessibilityNodeInfoTouchDelegateInfoAPI::is_available() {
-        AccessibilityNodeInfoTouchDelegateInfoAPI::get(env, loader)?;
-    }
     if AccessibilityNodeInfoExtraRenderingInfoAPI::is_available() {
         AccessibilityNodeInfoExtraRenderingInfoAPI::get(env, loader)?;
     }
     if AccessibilityNodeInfoCollectionInfoBuilderAPI::is_available() {
         AccessibilityNodeInfoCollectionInfoBuilderAPI::get(env, loader)?;
     }
-    if AccessibilityNodeInfoRangeInfoAPI::is_available() {
-        AccessibilityNodeInfoRangeInfoAPI::get(env, loader)?;
+    if AccessibilityNodeInfoCollectionItemInfoBuilderAPI::is_available() {
+        AccessibilityNodeInfoCollectionItemInfoBuilderAPI::get(env, loader)?;
+    }
+    if AccessibilityNodeInfoAPI::is_available() {
+        AccessibilityNodeInfoAPI::get(env, loader)?;
     }
     Ok(())
 }

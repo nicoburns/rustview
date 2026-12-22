@@ -6,8 +6,8 @@ use jni::{
 };
 use std::borrow::Cow;
 
-pub use crate::sdk::android::view::inputmethod::{EditorInfo, InputMethodManager};
-use crate::{callback_ctx::*, events::KeyEvent, sdk::android, view::*};
+pub use crate::bindings::android::view::inputmethod::{EditorInfo, InputMethodManager};
+use crate::{bindings::android, callback_ctx::*, events::KeyEvent, view::*};
 
 pub const INPUT_TYPE_MASK_CLASS: u32 = 0x0000000f;
 pub const INPUT_TYPE_MASK_VARIATION: u32 = 0x00000ff0;
