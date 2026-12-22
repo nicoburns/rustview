@@ -8,15 +8,10 @@ use ndk::event::Keycode;
 use num_enum::FromPrimitive;
 
 use crate::{
-    Bundle, Rect, RustView,
-    accessibility::*,
+    AccessibilityNodeInfo, AccessibilityNodeProvider, Bundle, CallbackCtx, Configuration,
+    EditorInfo, InputConnection, KeyEvent, MotionEvent, Rect, RustView, SurfaceHolder,
     bindings::org::linebender::android::rustview::{RustViewAPI, RustViewNativeInterface},
-    callback_ctx::*,
-    context::*,
-    events::*,
-    ime::*,
-    surface::*,
-    view::*,
+    view::{PEER_MAP, with_peer},
 };
 
 fn with_accessibility_node_provider<'local, F, T: Default>(
