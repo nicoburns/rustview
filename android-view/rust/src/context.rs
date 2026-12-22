@@ -1,31 +1,16 @@
 use std::sync::Once;
 
-use jni::{
-    Env, jni_sig, jni_str,
-    objects::JObject,
-    sys::{jfloat, jint},
+use jni::{Env, refs::Reference};
+
+pub use crate::bindings::android::{
+    content::{
+        Context,
+        res::{Configuration, Resources},
+    },
+    util::DisplayMetrics,
 };
 
-use crate::util::java_wrapper;
-
-#[repr(transparent)]
-pub struct Context<'local>(pub JObject<'local>);
-
 impl<'local> Context<'local> {
-    pub fn resources(&self, env: &mut Env<'local>) -> Resources<'local> {
-        Resources(
-            env.call_method(
-                &self.0,
-                jni_str!("getResources"),
-                jni_sig!("()Landroid/content/res/Resources;"),
-                &[],
-            )
-            .unwrap()
-            .l()
-            .unwrap(),
-        )
-    }
-
     /// Initializes the process-wide Android context of the [`ndk-context`] crate with the
     /// Java VM and this context's application context.
     ///
@@ -41,16 +26,7 @@ impl<'local> Context<'local> {
     pub fn init_ndk_context(&self, env: &mut Env<'local>) {
         static INIT: Once = Once::new();
         INIT.call_once(|| {
-            let app_context = env
-                .call_method(
-                    &self.0,
-                    jni_str!("getApplicationContext"),
-                    jni_sig!("()Landroid/content/Context;"),
-                    &[],
-                )
-                .unwrap()
-                .l()
-                .unwrap();
+            let app_context = self.get_application_context(env).unwrap();
             let app_context = env.new_global_ref(app_context).unwrap();
             let vm = env.get_java_vm().unwrap();
             // SAFETY: the VM pointer is valid for the lifetime of the process, and the global
@@ -66,47 +42,4 @@ impl<'local> Context<'local> {
     }
 
     // TODO: more methods?
-}
-
-java_wrapper!(pub struct Configuration, "android.content.res.Configuration");
-
-impl<'local> Configuration<'local> {
-    /// The target screen density, in dots per inch.
-    pub fn density_dpi(&self, env: &mut Env<'local>) -> jint {
-        env.get_field(&self.0, jni_str!("densityDpi"), jni_sig!("I"))
-            .unwrap()
-            .i()
-            .unwrap()
-    }
-}
-
-#[repr(transparent)]
-pub struct Resources<'local>(pub JObject<'local>);
-
-impl<'local> Resources<'local> {
-    pub fn display_metrics(&self, env: &mut Env<'local>) -> DisplayMetrics<'local> {
-        DisplayMetrics(
-            env.call_method(
-                &self.0,
-                jni_str!("getDisplayMetrics"),
-                jni_sig!("()Landroid/util/DisplayMetrics;"),
-                &[],
-            )
-            .unwrap()
-            .l()
-            .unwrap(),
-        )
-    }
-}
-
-#[repr(transparent)]
-pub struct DisplayMetrics<'local>(pub JObject<'local>);
-
-impl<'local> DisplayMetrics<'local> {
-    pub fn density(&self, env: &mut Env<'local>) -> jfloat {
-        env.get_field(&self.0, jni_str!("density"), jni_sig!("F"))
-            .unwrap()
-            .f()
-            .unwrap()
-    }
 }

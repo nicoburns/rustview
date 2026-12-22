@@ -1,6 +1,6 @@
 use dpi::PhysicalPosition;
 use jni::{
-    Env, jni_sig, jni_str,
+    Env,
     sys::{jfloat, jint, jlong},
 };
 use ndk::event::{
@@ -17,100 +17,32 @@ use ui_events::{
     },
 };
 
-use crate::{
-    ViewConfiguration,
-    util::{java_wrapper, sdk_int},
-};
-
-java_wrapper!(pub struct KeyEvent, "android.view.KeyEvent");
+pub use crate::bindings::android::view::{KeyEvent, MotionEvent};
+use crate::{ViewConfiguration, util::sdk_int};
 
 impl<'local> KeyEvent<'local> {
-    pub fn device_id(&self, env: &mut Env<'local>) -> jint {
-        env.call_method(&self.0, jni_str!("getDeviceId"), jni_sig!("()I"), &[])
-            .unwrap()
-            .i()
-            .unwrap()
-    }
-
     pub fn source(&self, env: &mut Env<'local>) -> Source {
-        Source::from_primitive(
-            env.call_method(&self.0, jni_str!("getSource"), jni_sig!("()I"), &[])
-                .unwrap()
-                .i()
-                .unwrap(),
-        )
+        Source::from_primitive(self.get_source(env).unwrap())
     }
 
     pub fn action(&self, env: &mut Env<'local>) -> KeyAction {
-        KeyAction::from_primitive(
-            env.call_method(&self.0, jni_str!("getAction"), jni_sig!("()I"), &[])
-                .unwrap()
-                .i()
-                .unwrap(),
-        )
-    }
-
-    pub fn event_time(&self, env: &mut Env<'local>) -> jlong {
-        env.call_method(&self.0, jni_str!("getEventTime"), jni_sig!("()J"), &[])
-            .unwrap()
-            .j()
-            .unwrap()
-    }
-
-    pub fn down_time(&self, env: &mut Env<'local>) -> jlong {
-        env.call_method(&self.0, jni_str!("getDownTime"), jni_sig!("()J"), &[])
-            .unwrap()
-            .j()
-            .unwrap()
+        KeyAction::from_primitive(self.get_action(env).unwrap())
     }
 
     pub fn flags(&self, env: &mut Env<'local>) -> KeyEventFlags {
-        KeyEventFlags(
-            env.call_method(&self.0, jni_str!("getFlags"), jni_sig!("()I"), &[])
-                .unwrap()
-                .i()
-                .unwrap() as u32,
-        )
+        KeyEventFlags(self.get_flags(env).unwrap() as u32)
     }
 
     pub fn meta_state(&self, env: &mut Env<'local>) -> MetaState {
-        MetaState(
-            env.call_method(&self.0, jni_str!("getMetaState"), jni_sig!("()I"), &[])
-                .unwrap()
-                .i()
-                .unwrap() as u32,
-        )
-    }
-
-    pub fn repeat_count(&self, env: &mut Env<'local>) -> jint {
-        env.call_method(&self.0, jni_str!("getRepeatCount"), jni_sig!("()I"), &[])
-            .unwrap()
-            .i()
-            .unwrap()
+        MetaState(self.get_meta_state(env).unwrap() as u32)
     }
 
     pub fn key_code(&self, env: &mut Env<'local>) -> Keycode {
-        Keycode::from_primitive(
-            env.call_method(&self.0, jni_str!("getKeyCode"), jni_sig!("()I"), &[])
-                .unwrap()
-                .i()
-                .unwrap(),
-        )
-    }
-
-    pub fn scan_code(&self, env: &mut Env<'local>) -> jint {
-        env.call_method(&self.0, jni_str!("getScanCode"), jni_sig!("()I"), &[])
-            .unwrap()
-            .i()
-            .unwrap()
+        Keycode::from_primitive(self.get_key_code(env).unwrap())
     }
 
     pub fn unicode_char(&self, env: &mut Env<'local>) -> Option<char> {
-        let i = env
-            .call_method(&self.0, jni_str!("getUnicodeChar"), jni_sig!("()I"), &[])
-            .unwrap()
-            .i()
-            .unwrap();
+        let i = self.get_unicode_char(env).unwrap();
         if i <= 0 {
             return None;
         }
@@ -141,228 +73,55 @@ impl<'local> KeyEvent<'local> {
             code: android::keycode_to_code(key_code.into()),
             location: android::keycode_to_location(key_code.into()),
             modifiers: meta_state_to_modifiers(self.meta_state(env)),
-            repeat: self.repeat_count(env) != 0,
+            repeat: self.get_repeat_count(env).unwrap() != 0,
             is_composing: false,
         }
     }
 }
 
-java_wrapper!(pub struct MotionEvent, "android.view.MotionEvent");
-
 impl<'local> MotionEvent<'local> {
-    pub fn device_id(&self, env: &mut Env<'local>) -> jint {
-        env.call_method(&self.0, jni_str!("getDeviceId"), jni_sig!("()I"), &[])
-            .unwrap()
-            .i()
-            .unwrap()
-    }
-
     pub fn source(&self, env: &mut Env<'local>) -> Source {
-        Source::from_primitive(
-            env.call_method(&self.0, jni_str!("getSource"), jni_sig!("()I"), &[])
-                .unwrap()
-                .i()
-                .unwrap(),
-        )
-    }
-
-    pub fn action(&self, env: &mut Env<'local>) -> jint {
-        env.call_method(&self.0, jni_str!("getAction"), jni_sig!("()I"), &[])
-            .unwrap()
-            .i()
-            .unwrap()
-    }
-
-    pub fn action_button(&self, env: &mut Env<'local>) -> jint {
-        env.call_method(&self.0, jni_str!("getActionButton"), jni_sig!("()I"), &[])
-            .unwrap()
-            .i()
-            .unwrap()
+        Source::from_primitive(self.get_source(env).unwrap())
     }
 
     pub fn action_masked(&self, env: &mut Env<'local>) -> MotionAction {
-        MotionAction::from_primitive(
-            env.call_method(&self.0, jni_str!("getActionMasked"), jni_sig!("()I"), &[])
-                .unwrap()
-                .i()
-                .unwrap(),
-        )
-    }
-
-    pub fn action_index(&self, env: &mut Env<'local>) -> jint {
-        env.call_method(&self.0, jni_str!("getActionIndex"), jni_sig!("()I"), &[])
-            .unwrap()
-            .i()
-            .unwrap()
+        MotionAction::from_primitive(self.get_action_masked(env).unwrap())
     }
 
     pub fn button_state(&self, env: &mut Env<'local>) -> ButtonState {
-        ButtonState(
-            env.call_method(&self.0, jni_str!("getButtonState"), jni_sig!("()I"), &[])
-                .unwrap()
-                .i()
-                .unwrap() as u32,
-        )
-    }
-
-    pub fn event_time(&self, env: &mut Env<'local>) -> jlong {
-        env.call_method(&self.0, jni_str!("getEventTime"), jni_sig!("()J"), &[])
-            .unwrap()
-            .j()
-            .unwrap()
+        ButtonState(self.get_button_state(env).unwrap() as u32)
     }
 
     /// The event time in nanoseconds.
     ///
     /// This only has millisecond precision before API level 34.
     pub fn event_time_nanos(&self, env: &mut Env<'local>) -> jlong {
-        if sdk_int(env) < 34 {
-            return self.event_time(env) * 1_000_000;
+        if sdk_int() < 34 {
+            return self.get_event_time(env).unwrap() * 1_000_000;
         }
-        env.call_method(&self.0, jni_str!("getEventTimeNanos"), jni_sig!("()J"), &[])
-            .unwrap()
-            .j()
-            .unwrap()
-    }
-
-    pub fn historical_event_time(&self, env: &mut Env<'local>, pos: i32) -> jlong {
-        env.call_method(
-            &self.0,
-            jni_str!("getHistoricalEventTime"),
-            jni_sig!("(I)J"),
-            &[pos.into()],
-        )
-        .unwrap()
-        .j()
-        .unwrap()
+        self.get_event_time_nanos(env).unwrap()
     }
 
     /// The time of a historical movement in nanoseconds.
     ///
     /// This only has millisecond precision before API level 34.
     pub fn historical_event_time_nanos(&self, env: &mut Env<'local>, pos: i32) -> jlong {
-        if sdk_int(env) < 34 {
-            return self.historical_event_time(env, pos) * 1_000_000;
+        if sdk_int() < 34 {
+            return self.get_historical_event_time(env, pos).unwrap() * 1_000_000;
         }
-        env.call_method(
-            &self.0,
-            jni_str!("getHistoricalEventTimeNanos"),
-            jni_sig!("(I)J"),
-            &[pos.into()],
-        )
-        .unwrap()
-        .j()
-        .unwrap()
-    }
-
-    pub fn down_time(&self, env: &mut Env<'local>) -> jlong {
-        env.call_method(&self.0, jni_str!("getDownTime"), jni_sig!("()J"), &[])
-            .unwrap()
-            .j()
-            .unwrap()
+        self.get_historical_event_time_nanos(env, pos).unwrap()
     }
 
     pub fn flags(&self, env: &mut Env<'local>) -> MotionEventFlags {
-        MotionEventFlags(
-            env.call_method(&self.0, jni_str!("getFlags"), jni_sig!("()I"), &[])
-                .unwrap()
-                .i()
-                .unwrap() as u32,
-        )
+        MotionEventFlags(self.get_flags(env).unwrap() as u32)
     }
 
     pub fn meta_state(&self, env: &mut Env<'local>) -> MetaState {
-        MetaState(
-            env.call_method(&self.0, jni_str!("getMetaState"), jni_sig!("()I"), &[])
-                .unwrap()
-                .i()
-                .unwrap() as u32,
-        )
-    }
-
-    pub fn pointer_count(&self, env: &mut Env<'local>) -> jint {
-        env.call_method(&self.0, jni_str!("getPointerCount"), jni_sig!("()I"), &[])
-            .unwrap()
-            .i()
-            .unwrap()
-    }
-
-    pub fn pointer_id(&self, env: &mut Env<'local>, pointer_index: jint) -> jint {
-        env.call_method(
-            &self.0,
-            jni_str!("getPointerId"),
-            jni_sig!("(I)I"),
-            &[pointer_index.into()],
-        )
-        .unwrap()
-        .i()
-        .unwrap()
+        MetaState(self.get_meta_state(env).unwrap() as u32)
     }
 
     pub fn tool_type(&self, env: &mut Env<'local>, pointer_index: jint) -> ToolType {
-        ToolType::from(
-            env.call_method(
-                &self.0,
-                jni_str!("getToolType"),
-                jni_sig!("(I)I"),
-                &[pointer_index.into()],
-            )
-            .unwrap()
-            .i()
-            .unwrap(),
-        )
-    }
-
-    pub fn x(&self, env: &mut Env<'local>) -> jfloat {
-        env.call_method(&self.0, jni_str!("getX"), jni_sig!("()F"), &[])
-            .unwrap()
-            .f()
-            .unwrap()
-    }
-
-    pub fn x_at(&self, env: &mut Env<'local>, pointer_index: jint) -> jfloat {
-        env.call_method(
-            &self.0,
-            jni_str!("getX"),
-            jni_sig!("(I)F"),
-            &[pointer_index.into()],
-        )
-        .unwrap()
-        .f()
-        .unwrap()
-    }
-
-    pub fn y(&self, env: &mut Env<'local>) -> jfloat {
-        env.call_method(&self.0, jni_str!("getY"), jni_sig!("()F"), &[])
-            .unwrap()
-            .f()
-            .unwrap()
-    }
-
-    pub fn y_at(&self, env: &mut Env<'local>, pointer_index: jint) -> jfloat {
-        env.call_method(
-            &self.0,
-            jni_str!("getY"),
-            jni_sig!("(I)F"),
-            &[pointer_index.into()],
-        )
-        .unwrap()
-        .f()
-        .unwrap()
-    }
-
-    pub fn pressure(&self, env: &mut Env<'local>) -> jfloat {
-        env.call_method(&self.0, jni_str!("getPressure"), jni_sig!("()F"), &[])
-            .unwrap()
-            .f()
-            .unwrap()
-    }
-
-    pub fn history_size(&self, env: &mut Env<'local>) -> jint {
-        env.call_method(&self.0, jni_str!("getHistorySize"), jni_sig!("()I"), &[])
-            .unwrap()
-            .i()
-            .unwrap()
+        ToolType::from(self.get_tool_type(env, pointer_index).unwrap())
     }
 
     pub fn historical_axis(
@@ -372,27 +131,13 @@ impl<'local> MotionEvent<'local> {
         pointer_index: i32,
         pos: i32,
     ) -> jfloat {
-        env.call_method(
-            &self.0,
-            jni_str!("getHistoricalAxisValue"),
-            jni_sig!("(III)F"),
-            &[i32::from(axis).into(), pointer_index.into(), pos.into()],
-        )
-        .unwrap()
-        .f()
-        .unwrap()
+        self.get_historical_axis_value3(env, i32::from(axis), pointer_index, pos)
+            .unwrap()
     }
 
     pub fn axis(&self, env: &mut Env<'local>, axis: Axis, pointer_index: jint) -> jfloat {
-        env.call_method(
-            &self.0,
-            jni_str!("getAxisValue"),
-            jni_sig!("(II)F"),
-            &[i32::from(axis).into(), pointer_index.into()],
-        )
-        .unwrap()
-        .f()
-        .unwrap()
+        self.get_axis_value2(env, i32::from(axis), pointer_index)
+            .unwrap()
     }
 
     pub fn to_pointer_event(
@@ -409,18 +154,18 @@ impl<'local> MotionEvent<'local> {
         let time = self.event_time_nanos(env) as u64;
         let action = self.action_masked(env);
 
-        let action_index = self.action_index(env);
+        let action_index = self.get_action_index(env).unwrap();
         let tool_type = self.tool_type(env, action_index);
         if tool_type == ToolType::Palm {
             // I don't think we have any useful way of handling this.
             return None;
         }
         let pointer = PointerInfo {
-            pointer_id: match self.pointer_id(env, action_index) {
+            pointer_id: match self.get_pointer_id(env, action_index).unwrap() {
                 n if n < 0 => None,
                 n => PointerId::new(n as u64 + 1),
             },
-            persistent_device_id: PersistentDeviceId::new(self.device_id(env) as u64),
+            persistent_device_id: PersistentDeviceId::new(self.get_device_id(env).unwrap() as u64),
             pointer_type: match tool_type {
                 ToolType::Mouse => PointerType::Mouse,
                 ToolType::Finger => PointerType::Touch,
@@ -505,7 +250,7 @@ impl<'local> MotionEvent<'local> {
             const BUTTON_TERTIARY: jint = 0b100;
             const BUTTON_BACK: jint = 0b1000;
             const BUTTON_FORWARD: jint = 0b10000;
-            match self.action_button(env) {
+            match self.get_action_button(env).unwrap() {
                 BUTTON_PRIMARY | BUTTON_STYLUS_PRIMARY => Some(PointerButton::Primary),
                 BUTTON_SECONDARY | BUTTON_STYLUS_SECONDARY => Some(PointerButton::Secondary),
                 BUTTON_TERTIARY => Some(PointerButton::Auxiliary),
@@ -529,7 +274,7 @@ impl<'local> MotionEvent<'local> {
                 button,
             }),
             MotionAction::Move | MotionAction::HoverMove => {
-                let hsz = self.history_size(env);
+                let hsz = self.get_history_size(env).unwrap();
                 let mut coalesced: Vec<PointerState> = vec![state.clone(); hsz as usize];
                 for pos in 0..hsz {
                     let i = pos as usize;
