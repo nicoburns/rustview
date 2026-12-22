@@ -3,7 +3,7 @@ use jni::{
     descriptors::Desc,
     errors::Result,
     jni_str,
-    objects::JClass,
+    objects::{JClass, JIntArray},
     refs::LoaderContext,
     sys::{jint, jlong},
 };
@@ -22,7 +22,7 @@ use std::{
 
 use crate::{
     Rect, accessibility::*, bindings::android::view::SurfaceView, callback_ctx::*, context::*,
-    events::*, handle::*, ime::*,
+    events::*, handle::*, ime::*, insets::*,
     rust_view_bindings::org::linebender::android::rustview::RustViewAPI, surface::*,
     view_configuration::*,
 };
@@ -51,6 +51,51 @@ impl<'local> AsRef<View<'local>> for RustView<'local> {
 }
 
 impl<'local> View<'local> {
+    /// The insets that the given types cause together in the window this view is attached to:
+    /// for each edge, the largest of theirs (`WindowInsetsCompat.getInsets`). `None` while the
+    /// view is detached.
+    ///
+    /// Before API level 30, where the platform's insets have no types, `WindowInsetsCompat`
+    /// works them out from what the platform does report.
+    pub fn window_insets(&self, env: &mut Env<'local>, types: InsetsType) -> Option<Insets> {
+        let edges = JIntArray::new(env, 4).unwrap();
+        let attached = RustView::window_insets(env, self, types.bits() as jint, &edges).unwrap();
+        if !attached {
+            return None;
+        }
+        let mut result = [0; 4];
+        edges.get_region(env, 0, &mut result).unwrap();
+        let [left, top, right, bottom] = result;
+        Some(Insets {
+            left,
+            top,
+            right,
+            bottom,
+        })
+    }
+
+    /// Whether all of the given types are visible in the window this view is attached to
+    /// (`WindowInsetsCompat.isVisible`). `false` while the view is detached.
+    pub fn window_insets_visible(&self, env: &mut Env<'local>, types: InsetsType) -> bool {
+        RustView::window_insets_visible(env, self, types.bits() as jint).unwrap()
+    }
+
+    /// The position of this view's top left corner in its window, in pixels.
+    pub fn location_in_window(&self, env: &mut Env<'local>) -> (jint, jint) {
+        let location = JIntArray::new(env, 2).unwrap();
+        self.get_location_in_window(env, &location).unwrap();
+        let mut result = [0; 2];
+        location.get_region(env, 0, &mut result).unwrap();
+        (result[0], result[1])
+    }
+
+    /// The size in pixels of the root view of the window this view is attached to, which is
+    /// what window insets are relative to.
+    pub fn root_view_size(&self, env: &mut Env<'local>) -> (jint, jint) {
+        let root = self.get_root_view(env).unwrap();
+        (root.get_width(env).unwrap(), root.get_height(env).unwrap())
+    }
+
     pub fn view_configuration(&self, env: &mut Env<'local>) -> ViewConfiguration {
         ViewConfiguration::new(self, env)
     }
@@ -141,6 +186,11 @@ pub trait ViewPeer {
     }
 
     fn on_window_focus_changed(&mut self, ctx: &mut CallbackCtx, has_window_focus: bool) {}
+
+    /// The window's insets changed (`View.onApplyWindowInsets`), for example because the soft
+    /// keyboard was shown or hidden. [`View::window_insets`] has the new values. The view does
+    /// not consume them.
+    fn on_apply_window_insets(&mut self, ctx: &mut CallbackCtx) {}
 
     fn on_attached_to_window(&mut self, ctx: &mut CallbackCtx) {}
 

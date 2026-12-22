@@ -1,5 +1,6 @@
 package org.linebender.android.rustview;
 
+import android.view.WindowInsets;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Rect;
@@ -11,11 +12,16 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -120,6 +126,48 @@ public abstract class RustView extends SurfaceView
     public void onWindowFocusChanged(boolean hasWindowFocus) {
         super.onWindowFocusChanged(hasWindowFocus);
         onWindowFocusChangedNative(mViewPeer, hasWindowFocus);
+    }
+
+    private native void onApplyWindowInsetsNative(long peer);
+
+    @Override
+    public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        onApplyWindowInsetsNative(mViewPeer);
+        return super.onApplyWindowInsets(insets);
+    }
+
+    // `types` is an `InsetsType` in Rust. Puts left, top, right and bottom in `edges`, or
+    // returns false while the view is detached.
+    static boolean windowInsets(View view, int types, int[] edges) {
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(view);
+        if (insets == null) {
+            return false;
+        }
+        Insets found = insets.getInsets(insetsTypes(types));
+        edges[0] = found.left;
+        edges[1] = found.top;
+        edges[2] = found.right;
+        edges[3] = found.bottom;
+        return true;
+    }
+
+    static boolean windowInsetsVisible(View view, int types) {
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(view);
+        return insets != null && insets.isVisible(insetsTypes(types));
+    }
+
+    // The values behind `WindowInsetsCompat.Type` are not public, so `InsetsType` has its own.
+    private static int insetsTypes(int types) {
+        int mask = 0;
+        if ((types & 1) != 0) mask |= WindowInsetsCompat.Type.statusBars();
+        if ((types & 1 << 1) != 0) mask |= WindowInsetsCompat.Type.navigationBars();
+        if ((types & 1 << 2) != 0) mask |= WindowInsetsCompat.Type.captionBar();
+        if ((types & 1 << 3) != 0) mask |= WindowInsetsCompat.Type.ime();
+        if ((types & 1 << 4) != 0) mask |= WindowInsetsCompat.Type.systemGestures();
+        if ((types & 1 << 5) != 0) mask |= WindowInsetsCompat.Type.mandatorySystemGestures();
+        if ((types & 1 << 6) != 0) mask |= WindowInsetsCompat.Type.tappableElement();
+        if ((types & 1 << 7) != 0) mask |= WindowInsetsCompat.Type.displayCutout();
+        return mask;
     }
 
     private native void onAttachedToWindowNative(long peer);

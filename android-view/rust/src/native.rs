@@ -231,6 +231,16 @@ impl RustViewNativeInterface for RustViewAPI {
         Ok(())
     }
 
+    fn on_apply_window_insets_native<'local>(
+        env: &mut Env<'local>,
+        view: RustView<'local>,
+        peer: jlong,
+    ) -> Result<()> {
+        with_peer(env, view, peer, |ctx, peer| {
+            peer.on_apply_window_insets(ctx);
+        })
+    }
+
     fn on_window_visibility_changed_native<'local>(
         env: &mut Env<'local>,
         view: RustView<'local>,

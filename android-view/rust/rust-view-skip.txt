@@ -1,8 +1,10 @@
 Lorg/linebender/android/rustview/RustView;-><init>(Landroid/content/Context;)V
-Lorg/linebender/android/rustview/RustView;->mViewPeer:J
 Lorg/linebender/android/rustview/RustView;->doFrame(J)V
 Lorg/linebender/android/rustview/RustView;->getAccessibilityNodeProvider()Landroid/view/accessibility/AccessibilityNodeProvider;
+Lorg/linebender/android/rustview/RustView;->insetsTypes(I)I
+Lorg/linebender/android/rustview/RustView;->mViewPeer:J
 Lorg/linebender/android/rustview/RustView;->newViewPeer(Landroid/content/Context;)J
+Lorg/linebender/android/rustview/RustView;->onApplyWindowInsets(Landroid/view/WindowInsets;)Landroid/view/WindowInsets;
 Lorg/linebender/android/rustview/RustView;->onAttachedToWindow()V
 Lorg/linebender/android/rustview/RustView;->onConfigurationChanged(Landroid/content/res/Configuration;)V
 Lorg/linebender/android/rustview/RustView;->onCreateInputConnection(Landroid/view/inputmethod/EditorInfo;)Landroid/view/inputmethod/InputConnection;

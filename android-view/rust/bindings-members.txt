@@ -52,7 +52,11 @@ Landroid/view/MotionEvent;->getY()F
 Landroid/view/MotionEvent;->getY(I)F
 Landroid/view/SurfaceHolder;->getSurface()Landroid/view/Surface;
 Landroid/view/View;->getContext()Landroid/content/Context;
+Landroid/view/View;->getHeight()I
+Landroid/view/View;->getLocationInWindow([I)V
 Landroid/view/View;->getResources()Landroid/content/res/Resources;
+Landroid/view/View;->getRootView()Landroid/view/View;
+Landroid/view/View;->getWidth()I
 Landroid/view/View;->getWindowToken()Landroid/os/IBinder;
 Landroid/view/View;->isFocused()Z
 Landroid/view/ViewConfiguration;->get(Landroid/content/Context;)Landroid/view/ViewConfiguration;
