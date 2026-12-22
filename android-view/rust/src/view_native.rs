@@ -48,17 +48,32 @@ where
     })
 }
 
+/// Defines native methods whose bodies run inside `$with`, with the peer (or the part of it that
+/// `$with` looks up) and its [`CallbackCtx`] bound to the given names.
+macro_rules! callbacks {
+    ($with:ident, |$ctx:ident, $peer:ident| $(
+        fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? $body:block
+    )*) => {
+        $(
+            fn $name<'local>(
+                env: &mut Env<'local>,
+                view: RustView<'local>,
+                peer: jlong,
+                $($arg: $ty,)*
+            ) -> Result<callbacks!(@ret $($ret)?)> {
+                $with(env, view, peer, |$ctx, $peer| $body)
+            }
+        )*
+    };
+    (@ret) => { () };
+    (@ret $ret:ty) => { $ret };
+}
+
 impl RustViewNativeInterface for RustViewAPI {
     type Error = jni::errors::Error;
 
-    fn on_measure_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        width_spec: jint,
-        height_spec: jint,
-    ) -> Result<JIntArray<'local>> {
-        with_peer(env, view, peer, |ctx, peer| {
+    callbacks! { with_peer, |ctx, peer|
+        fn on_measure_native(width_spec: jint, height_spec: jint) -> JIntArray<'local> {
             if let Some((width, height)) = peer.on_measure(ctx, width_spec, height_spec) {
                 let result = JIntArray::new(ctx.env, 2).unwrap();
                 result.set_region(ctx.env, 0, &[width, height]).unwrap();
@@ -66,143 +81,101 @@ impl RustViewNativeInterface for RustViewAPI {
             } else {
                 JIntArray::null()
             }
-        })
-    }
+        }
 
-    fn on_layout_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        changed: jboolean,
-        left: jint,
-        top: jint,
-        right: jint,
-        bottom: jint,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
+        fn on_layout_native(changed: jboolean, left: jint, top: jint, right: jint, bottom: jint) {
             peer.on_layout(ctx, changed, left, top, right, bottom);
-        })
-    }
+        }
 
-    fn on_size_changed_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        w: jint,
-        h: jint,
-        oldw: jint,
-        oldh: jint,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
+        fn on_size_changed_native(w: jint, h: jint, oldw: jint, oldh: jint) {
             peer.on_size_changed(ctx, w, h, oldw, oldh);
-        })
-    }
+        }
 
-    fn on_key_down_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        key_code: jint,
-        event: KeyEvent<'local>,
-    ) -> Result<jboolean> {
-        with_peer(env, view, peer, |ctx, peer| {
+        fn on_key_down_native(key_code: jint, event: KeyEvent<'local>) -> jboolean {
             peer.on_key_down(ctx, Keycode::from_primitive(key_code), &event)
-        })
-    }
+        }
 
-    fn on_key_up_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        key_code: jint,
-        event: KeyEvent<'local>,
-    ) -> Result<jboolean> {
-        with_peer(env, view, peer, |ctx, peer| {
+        fn on_key_up_native(key_code: jint, event: KeyEvent<'local>) -> jboolean {
             peer.on_key_up(ctx, Keycode::from_primitive(key_code), &event)
-        })
-    }
+        }
 
-    fn on_trackball_event_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        event: MotionEvent<'local>,
-    ) -> Result<jboolean> {
-        with_peer(env, view, peer, |ctx, peer| {
+        fn on_trackball_event_native(event: MotionEvent<'local>) -> jboolean {
             peer.on_trackball_event(ctx, &event)
-        })
-    }
+        }
 
-    fn on_touch_event_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        event: MotionEvent<'local>,
-    ) -> Result<jboolean> {
-        with_peer(env, view, peer, |ctx, peer| {
+        fn on_touch_event_native(event: MotionEvent<'local>) -> jboolean {
             peer.on_touch_event(ctx, &event)
-        })
-    }
+        }
 
-    fn on_generic_motion_event_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        event: MotionEvent<'local>,
-    ) -> Result<jboolean> {
-        with_peer(env, view, peer, |ctx, peer| {
+        fn on_generic_motion_event_native(event: MotionEvent<'local>) -> jboolean {
             peer.on_generic_motion_event(ctx, &event)
-        })
-    }
+        }
 
-    fn on_hover_event_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        event: MotionEvent<'local>,
-    ) -> Result<jboolean> {
-        with_peer(env, view, peer, |ctx, peer| {
+        fn on_hover_event_native(event: MotionEvent<'local>) -> jboolean {
             peer.on_hover_event(ctx, &event)
-        })
-    }
+        }
 
-    fn on_focus_changed_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        gain_focus: jboolean,
-        direction: jint,
-        previously_focused_rect: Rect<'local>,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
+        fn on_focus_changed_native(
+            gain_focus: jboolean,
+            direction: jint,
+            previously_focused_rect: Rect<'local>,
+        ) {
             peer.on_focus_changed(
                 ctx,
                 gain_focus,
                 direction,
                 (!previously_focused_rect.is_null()).then_some(&previously_focused_rect),
             );
-        })
-    }
+        }
 
-    fn on_window_focus_changed_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        has_window_focus: jboolean,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
+        fn on_window_focus_changed_native(has_window_focus: jboolean) {
             peer.on_window_focus_changed(ctx, has_window_focus);
-        })
-    }
+        }
 
-    fn on_attached_to_window_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
+        fn on_attached_to_window_native() {
             peer.on_attached_to_window(ctx);
-        })
+        }
+
+        fn on_apply_window_insets_native() {
+            peer.on_apply_window_insets(ctx);
+        }
+
+        fn on_window_visibility_changed_native(visibility: jint) {
+            peer.on_window_visibility_changed(ctx, visibility);
+        }
+
+        fn surface_created_native(holder: SurfaceHolder<'local>) {
+            peer.surface_created(ctx, &holder);
+        }
+
+        fn surface_changed_native(
+            holder: SurfaceHolder<'local>,
+            format: jint,
+            width: jint,
+            height: jint,
+        ) {
+            peer.surface_changed(ctx, &holder, format, width, height);
+        }
+
+        fn surface_destroyed_native(holder: SurfaceHolder<'local>) {
+            peer.surface_destroyed(ctx, &holder);
+        }
+
+        fn do_frame_native(frame_time_nanos: jlong) {
+            peer.do_frame(ctx, frame_time_nanos);
+        }
+
+        fn delayed_callback_native() {
+            peer.delayed_callback(ctx);
+        }
+
+        fn wake_up_native() {
+            peer.wake_up(ctx);
+        }
+
+        fn on_configuration_changed_native(new_config: Configuration<'local>) {
+            peer.on_configuration_changed(ctx, &new_config);
+        }
     }
 
     fn on_detached_from_window_native<'local>(
@@ -224,382 +197,131 @@ impl RustViewNativeInterface for RustViewAPI {
         Ok(())
     }
 
-    fn on_apply_window_insets_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
-            peer.on_apply_window_insets(ctx);
-        })
-    }
+    callbacks! { with_accessibility_node_provider, |ctx, anp|
+        fn has_accessibility_node_provider_native() -> jboolean {
+            true
+        }
 
-    fn on_window_visibility_changed_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        visibility: jint,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
-            peer.on_window_visibility_changed(ctx, visibility);
-        })
-    }
-
-    fn surface_created_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        holder: SurfaceHolder<'local>,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
-            peer.surface_created(ctx, &holder);
-        })
-    }
-
-    fn surface_changed_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        holder: SurfaceHolder<'local>,
-        format: jint,
-        width: jint,
-        height: jint,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
-            peer.surface_changed(ctx, &holder, format, width, height);
-        })
-    }
-
-    fn surface_destroyed_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        holder: SurfaceHolder<'local>,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
-            peer.surface_destroyed(ctx, &holder);
-        })
-    }
-
-    fn do_frame_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        frame_time_nanos: jlong,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
-            peer.do_frame(ctx, frame_time_nanos);
-        })
-    }
-
-    fn delayed_callback_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
-            peer.delayed_callback(ctx);
-        })
-    }
-
-    fn wake_up_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
-            peer.wake_up(ctx);
-        })
-    }
-
-    fn on_configuration_changed_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        new_config: Configuration<'local>,
-    ) -> Result<()> {
-        with_peer(env, view, peer, |ctx, peer| {
-            peer.on_configuration_changed(ctx, &new_config);
-        })
-    }
-
-    fn has_accessibility_node_provider_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-    ) -> Result<jboolean> {
-        with_accessibility_node_provider(env, view, peer, |_ctx, _anp| true)
-    }
-
-    fn create_accessibility_node_info_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        virtual_view_id: jint,
-    ) -> Result<AccessibilityNodeInfo<'local>> {
-        with_accessibility_node_provider(env, view, peer, |ctx, anp| {
+        fn create_accessibility_node_info_native(
+            virtual_view_id: jint,
+        ) -> AccessibilityNodeInfo<'local> {
             anp.create_accessibility_node_info(ctx, virtual_view_id)
-        })
-    }
+        }
 
-    fn accessibility_find_focus_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        focus_type: jint,
-    ) -> Result<AccessibilityNodeInfo<'local>> {
-        with_accessibility_node_provider(env, view, peer, |ctx, anp| {
+        fn accessibility_find_focus_native(focus_type: jint) -> AccessibilityNodeInfo<'local> {
             anp.find_focus(ctx, focus_type)
-        })
-    }
+        }
 
-    fn perform_accessibility_action_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        virtual_view_id: jint,
-        action: jint,
-        arguments: Bundle<'local>,
-    ) -> Result<jboolean> {
-        with_accessibility_node_provider(env, view, peer, |ctx, anp| {
+        fn perform_accessibility_action_native(
+            virtual_view_id: jint,
+            action: jint,
+            arguments: Bundle<'local>,
+        ) -> jboolean {
             anp.perform_action(ctx, virtual_view_id, action, &arguments)
-        })
+        }
     }
 
-    fn on_create_input_connection_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        out_attrs: EditorInfo<'local>,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+    callbacks! { with_input_connection, |ctx, ic|
+        fn on_create_input_connection_native(out_attrs: EditorInfo<'local>) -> jboolean {
             ic.on_create_input_connection(ctx, &out_attrs);
             true
-        })
-    }
+        }
 
-    fn get_text_before_cursor_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        n: jint,
-    ) -> Result<JString<'local>> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn get_text_before_cursor_native(n: jint) -> JString<'local> {
             if let Some(result) = ic.text_before_cursor(ctx, n) {
                 ctx.env.new_string(result).unwrap()
             } else {
                 JString::null()
             }
-        })
-    }
+        }
 
-    fn get_text_after_cursor_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        n: jint,
-    ) -> Result<JString<'local>> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn get_text_after_cursor_native(n: jint) -> JString<'local> {
             if let Some(result) = ic.text_after_cursor(ctx, n) {
                 ctx.env.new_string(result).unwrap()
             } else {
                 JString::null()
             }
-        })
-    }
+        }
 
-    fn get_selected_text_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-    ) -> Result<JString<'local>> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn get_selected_text_native() -> JString<'local> {
             if let Some(result) = ic.selected_text(ctx) {
                 ctx.env.new_string(result).unwrap()
             } else {
                 JString::null()
             }
-        })
-    }
+        }
 
-    fn get_cursor_caps_mode_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        req_modes: jint,
-    ) -> Result<jint> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn get_cursor_caps_mode_native(req_modes: jint) -> jint {
             ic.cursor_caps_mode(ctx, req_modes as u32) as jint
-        })
-    }
+        }
 
-    fn delete_surrounding_text_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        before_length: jint,
-        after_length: jint,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn delete_surrounding_text_native(before_length: jint, after_length: jint) -> jboolean {
             ic.delete_surrounding_text(ctx, before_length, after_length)
-        })
-    }
+        }
 
-    fn delete_surrounding_text_in_code_points_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        before_length: jint,
-        after_length: jint,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn delete_surrounding_text_in_code_points_native(
+            before_length: jint,
+            after_length: jint,
+        ) -> jboolean {
             ic.delete_surrounding_text_in_code_points(ctx, before_length, after_length)
-        })
-    }
+        }
 
-    fn set_composing_text_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        text: JString<'local>,
-        new_cursor_position: jint,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn set_composing_text_native(text: JString<'local>, new_cursor_position: jint) -> jboolean {
             let text = text.try_to_string(ctx.env).unwrap();
             ic.set_composing_text(ctx, &text, new_cursor_position)
-        })
-    }
+        }
 
-    fn set_composing_region_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        start: jint,
-        end: jint,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn set_composing_region_native(start: jint, end: jint) -> jboolean {
             ic.set_composing_region(ctx, start, end)
-        })
-    }
+        }
 
-    fn finish_composing_text_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| ic.finish_composing_text(ctx))
-    }
+        fn finish_composing_text_native() -> jboolean {
+            ic.finish_composing_text(ctx)
+        }
 
-    fn commit_text_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        text: JString<'local>,
-        new_cursor_position: jint,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn commit_text_native(text: JString<'local>, new_cursor_position: jint) -> jboolean {
             let text = text.try_to_string(ctx.env).unwrap();
             ic.commit_text(ctx, &text, new_cursor_position)
-        })
-    }
+        }
 
-    fn set_selection_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        start: jint,
-        end: jint,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| ic.set_selection(ctx, start, end))
-    }
+        fn set_selection_native(start: jint, end: jint) -> jboolean {
+            ic.set_selection(ctx, start, end)
+        }
 
-    fn perform_editor_action_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        editor_action: jint,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn perform_editor_action_native(editor_action: jint) -> jboolean {
             ic.perform_editor_action(ctx, editor_action)
-        })
-    }
+        }
 
-    fn perform_context_menu_action_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        id: jint,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn perform_context_menu_action_native(id: jint) -> jboolean {
             ic.perform_context_menu_action(ctx, id)
-        })
-    }
+        }
 
-    fn begin_batch_edit_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| ic.begin_batch_edit(ctx))
-    }
+        fn begin_batch_edit_native() -> jboolean {
+            ic.begin_batch_edit(ctx)
+        }
 
-    fn end_batch_edit_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| ic.end_batch_edit(ctx))
-    }
+        fn end_batch_edit_native() -> jboolean {
+            ic.end_batch_edit(ctx)
+        }
 
-    fn input_connection_send_key_event_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        event: KeyEvent<'local>,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| ic.send_key_event(ctx, &event))
-    }
+        fn input_connection_send_key_event_native(event: KeyEvent<'local>) -> jboolean {
+            ic.send_key_event(ctx, &event)
+        }
 
-    fn input_connection_clear_meta_key_states_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        states: jint,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn input_connection_clear_meta_key_states_native(states: jint) -> jboolean {
             ic.clear_meta_key_states(ctx, states)
-        })
-    }
+        }
 
-    fn input_connection_report_fullscreen_mode_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        enabled: jboolean,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn input_connection_report_fullscreen_mode_native(enabled: jboolean) -> jboolean {
             ic.report_fullscreen_mode(ctx, enabled)
-        })
-    }
+        }
 
-    fn request_cursor_updates_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-        cursor_update_mode: jint,
-    ) -> Result<jboolean> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn request_cursor_updates_native(cursor_update_mode: jint) -> jboolean {
             ic.request_cursor_updates(ctx, cursor_update_mode)
-        })
-    }
+        }
 
-    fn close_input_connection_native<'local>(
-        env: &mut Env<'local>,
-        view: RustView<'local>,
-        peer: jlong,
-    ) -> Result<()> {
-        with_input_connection(env, view, peer, |ctx, ic| {
+        fn close_input_connection_native() {
             ic.close_connection(ctx);
-        })
+        }
     }
 }
