@@ -17,7 +17,7 @@ use ui_events::{
     },
 };
 
-pub use crate::bindings::android::view::{KeyEvent, MotionEvent};
+pub use crate::bindings::android::view::{KeyCharacterMap, KeyEvent, MotionEvent};
 use crate::{ViewConfiguration, util::sdk_int};
 
 impl<'local> KeyEvent<'local> {

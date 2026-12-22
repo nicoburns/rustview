@@ -1,6 +1,8 @@
 Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
 Landroid/content/Context;->getResources()Landroid/content/res/Resources;
 Landroid/content/res/Configuration;->densityDpi:I
+Landroid/content/res/Configuration;->uiMode:I
+Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
 Landroid/content/res/Resources;->getDimensionPixelSize(I)I
 Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
 Landroid/content/res/Resources;->getIdentifier(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
@@ -11,6 +13,7 @@ Landroid/graphics/Rect;->top:I
 Landroid/os/Build$VERSION;->SDK_INT:I
 Landroid/text/TextUtils;->getCapsMode(Ljava/lang/CharSequence;II)I
 Landroid/util/DisplayMetrics;->density:F
+Landroid/view/KeyCharacterMap;->getDeadChar(II)I
 Landroid/view/KeyEvent;->getAction()I
 Landroid/view/KeyEvent;->getDeviceId()I
 Landroid/view/KeyEvent;->getDownTime()J
