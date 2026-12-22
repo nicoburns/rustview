@@ -30,8 +30,9 @@ jobs:
         run: ./android-view/rust/gen-bindings.sh
       - name: Check for differences
         run: |
-          git add --intent-to-add android-view/rust/src/bindings
-          if ! git diff --exit-code -- android-view/rust/src/bindings; then
+          bindings="android-view/rust/src/bindings android-view/rust/src/rust_view_bindings.rs"
+          git add --intent-to-add $bindings
+          if ! git diff --exit-code -- $bindings; then
             echo "::error::Bindings are out of date. Run android-view/rust/gen-bindings.sh and commit the result."
             exit 1
           fi

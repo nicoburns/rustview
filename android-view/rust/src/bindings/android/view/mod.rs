@@ -173,6 +173,17 @@ bind_java_type! {
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub SurfaceView => "android.view.SurfaceView",
+    type_map = {
+        crate::bindings::android::view::View => "android.view.View",
+    },
+    is_instance_of = {
+        crate::bindings::android::view::View,
+    },
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
     pub View => "android.view.View",
     type_map = {
         crate::bindings::android::content::Context => "android.content.Context",
@@ -380,6 +391,9 @@ pub fn jni_init(
     }
     if SurfaceHolderCallback2API::is_available() {
         SurfaceHolderCallback2API::get(env, loader)?;
+    }
+    if SurfaceViewAPI::is_available() {
+        SurfaceViewAPI::get(env, loader)?;
     }
     if ViewAPI::is_available() {
         ViewAPI::get(env, loader)?;

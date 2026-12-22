@@ -132,8 +132,8 @@ impl ActivationHandler for EditorAccessTreeSource<'_> {
     }
 }
 
-fn show_soft_input<'local>(env: &mut Env<'local>, view: &View<'local>) {
-    let imm = view.input_method_manager(env);
+fn show_soft_input<'local>(env: &mut Env<'local>, view: &RustView<'local>) {
+    let imm = view.input_method_manager(env).unwrap();
     imm.show_soft_input(env, view, 0).unwrap();
 }
 
@@ -193,19 +193,21 @@ impl DemoViewPeer {
         {
             return;
         }
-        ctx.view.post_frame_callback(ctx.env);
+        ctx.view.post_frame_callback(ctx.env).unwrap();
     }
 
     fn schedule_next_blink(&self, ctx: &mut CallbackCtx) {
         if let Some(next_time) = self.editor.next_blink_time() {
             let delay = next_time.duration_since(Instant::now());
-            ctx.view.post_delayed(ctx.env, delay.as_millis() as _);
+            ctx.view
+                .post_delayed(ctx.env, delay.as_millis() as _)
+                .unwrap();
         }
     }
 
     fn update_cursor_state(&mut self, ctx: &mut CallbackCtx, focused: bool) {
         self.last_drawn_generation = Default::default();
-        ctx.view.remove_delayed_callbacks(ctx.env);
+        ctx.view.remove_delayed_callbacks(ctx.env).unwrap();
         if focused {
             self.editor.cursor_reset();
             self.schedule_next_blink(ctx);
@@ -307,7 +309,7 @@ impl DemoViewPeer {
                     (-1, -1)
                 };
                 ctx.push_dynamic_deferred_callback(move |env, view| {
-                    let imm = view.input_method_manager(env);
+                    let imm = view.input_method_manager(env).unwrap();
                     imm.update_selection(env, view, sel_start, sel_end, comp_start, comp_end)
                         .unwrap();
                 });
@@ -340,13 +342,13 @@ impl DemoViewPeer {
             | CurrentSurfaceTexture::Occluded
             | CurrentSurfaceTexture::Outdated => {
                 // The surface isn't ready to be drawn to, so try again next frame.
-                ctx.view.post_frame_callback(ctx.env);
+                ctx.view.post_frame_callback(ctx.env).unwrap();
                 return;
             }
             CurrentSurfaceTexture::Lost => {
                 log::warn!("Surface lost, recreating it");
                 self.create_surface(width, height);
-                ctx.view.post_frame_callback(ctx.env);
+                ctx.view.post_frame_callback(ctx.env).unwrap();
                 return;
             }
             CurrentSurfaceTexture::Validation => {
@@ -521,12 +523,12 @@ impl ViewPeer for DemoViewPeer {
         width: jint,
         height: jint,
     ) {
-        self.tap_counter = TapCounter::new(ctx.view.view_configuration(ctx.env));
+        self.tap_counter = TapCounter::new(ctx.view.as_view().view_configuration(ctx.env));
         let editor = self.editor.editor_mut();
         editor.set_scale(1.0);
         editor.set_width(Some(width as f32 - 2_f32 * text::INSET));
         self.last_drawn_generation = Default::default();
-        let focused = ctx.view.is_focused(ctx.env).unwrap();
+        let focused = ctx.view.as_view().is_focused(ctx.env).unwrap();
         self.update_cursor_state(ctx, focused);
 
         let window = holder
@@ -546,8 +548,8 @@ impl ViewPeer for DemoViewPeer {
     ) {
         self.render_surface = None;
         self.native_window = None;
-        ctx.view.remove_frame_callback(ctx.env);
-        ctx.view.remove_delayed_callbacks(ctx.env);
+        ctx.view.remove_frame_callback(ctx.env).unwrap();
+        ctx.view.remove_delayed_callbacks(ctx.env).unwrap();
     }
 
     fn do_frame(&mut self, ctx: &mut CallbackCtx, _frame_time_nanos: jlong) {
@@ -912,7 +914,7 @@ impl InputConnection for DemoViewPeer {
 
 extern "system" fn new_view_peer<'local>(
     _env: EnvUnowned<'local>,
-    _view: View<'local>,
+    _view: RustView<'local>,
     _context: Context<'local>,
 ) -> jlong {
     let peer = DemoViewPeer {

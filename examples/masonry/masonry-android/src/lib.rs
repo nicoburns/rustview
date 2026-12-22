@@ -82,14 +82,14 @@ fn scale_factor<'local>(env: &mut Env<'local>, android_ctx: &Context<'local>) ->
     metrics.density(env).unwrap() as f64
 }
 
-fn show_soft_input<'local>(env: &mut Env<'local>, view: &View<'local>) {
-    let imm = view.input_method_manager(env);
+fn show_soft_input<'local>(env: &mut Env<'local>, view: &RustView<'local>) {
+    let imm = view.input_method_manager(env).unwrap();
     imm.show_soft_input(env, view, 0).unwrap();
 }
 
-fn hide_soft_input<'local>(env: &mut Env<'local>, view: &View<'local>) {
-    let imm = view.input_method_manager(env);
-    let window_token = view.get_window_token(env).unwrap();
+fn hide_soft_input<'local>(env: &mut Env<'local>, view: &RustView<'local>) {
+    let imm = view.input_method_manager(env).unwrap();
+    let window_token = view.as_view().get_window_token(env).unwrap();
     imm.hide_soft_input_from_window(env, &window_token, 0)
         .unwrap();
 }
@@ -267,7 +267,7 @@ impl<Driver: AppDriver> MasonryViewPeer<Driver> {
         // If we're processing a lot of actions, we may have a lot of pending redraws.
         // We batch them up to avoid redundant requests.
         if needs_redraw && self.state.render_surface.is_some() {
-            ctx.view.post_frame_callback(ctx.env);
+            ctx.view.post_frame_callback(ctx.env).unwrap();
         }
 
         self.schedule_timers(ctx);
@@ -279,14 +279,14 @@ impl<Driver: AppDriver> MasonryViewPeer<Driver> {
             return;
         }
         self.state.timer_deadline = deadline;
-        ctx.view.remove_delayed_callbacks(ctx.env);
+        ctx.view.remove_delayed_callbacks(ctx.env).unwrap();
         if let Some(deadline) = deadline {
             // Round up, so that the timer has expired by the time the callback runs.
             let delay = deadline
                 .saturating_duration_since(Instant::now())
                 .as_millis()
                 + 1;
-            ctx.view.post_delayed(ctx.env, delay as _);
+            ctx.view.post_delayed(ctx.env, delay as _).unwrap();
         }
     }
 
@@ -393,13 +393,13 @@ impl<Driver: AppDriver> MasonryViewPeer<Driver> {
             | CurrentSurfaceTexture::Occluded
             | CurrentSurfaceTexture::Outdated => {
                 // The surface isn't ready to be drawn to, so try again next frame.
-                ctx.view.post_frame_callback(ctx.env);
+                ctx.view.post_frame_callback(ctx.env).unwrap();
                 return;
             }
             CurrentSurfaceTexture::Lost => {
                 tracing::warn!("Surface lost, recreating it");
                 self.create_surface(width, height);
-                ctx.view.post_frame_callback(ctx.env);
+                ctx.view.post_frame_callback(ctx.env).unwrap();
                 return;
             }
             CurrentSurfaceTexture::Validation => {
@@ -550,8 +550,8 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
         width: jint,
         height: jint,
     ) {
-        self.state.tap_counter = TapCounter::new(ctx.view.view_configuration(ctx.env));
-        let android_ctx = ctx.view.get_context(ctx.env).unwrap();
+        self.state.tap_counter = TapCounter::new(ctx.view.as_view().view_configuration(ctx.env));
+        let android_ctx = ctx.view.as_view().get_context(ctx.env).unwrap();
         let scale_factor = scale_factor(ctx.env, &android_ctx);
         self.state
             .render_root
@@ -582,7 +582,7 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
     ) {
         self.state.render_surface = None;
         self.state.native_window = None;
-        ctx.view.remove_frame_callback(ctx.env);
+        ctx.view.remove_frame_callback(ctx.env).unwrap();
     }
 
     fn do_frame(&mut self, ctx: &mut CallbackCtx, _frame_time_nanos: jlong) {

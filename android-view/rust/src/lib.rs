@@ -21,6 +21,9 @@ mod handle;
 pub use handle::*;
 mod ime;
 pub use ime::*;
+mod native;
+#[allow(warnings)]
+mod rust_view_bindings;
 mod surface;
 pub use surface::*;
 mod util;
