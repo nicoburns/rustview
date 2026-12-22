@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Regenerates `src/bindings` with jbindgen (https://github.com/jni-rs/jbindgen).
 #
 # Only the members listed in `bindings-members.txt` are bound. To call something new, add its DEX
@@ -49,22 +49,21 @@ jbindgen android \
     --pattern android.view.inputmethod.EditorInfo \
     --pattern android.view.inputmethod.InputMethodManager
 
-set --
+args=()
 while read -r signature; do
-    set -- "$@" --skip "$signature"
+    args+=(--skip "$signature")
 done < rust-view-skip.txt
-# The type map is written as `crate::Type => "java.Type"`, but read as `crate::Type=>java.Type`.
-while read -r rust_type _ java_type; do
-    java_type=${java_type#\"}
-    set -- "$@" --type-map "$rust_type=>${java_type%\"}"
-done < "$type_map"
+# Convert `crate::Type => "java.Type"` to the `crate::Type=>java.Type` that `--type-map` takes.
+while read -r mapping; do
+    args+=(--type-map "$mapping")
+done < <(sed 's/ => "\(.*\)"/=>\1/' "$type_map")
 
 jbindgen java \
     --root crate::rust_view_bindings \
     --classpath "$ANDROID_HOME/platforms/android-35/android.jar" \
     --pattern org.linebender.android.rustview.RustView \
     --name 'Lorg/linebender/android/rustview/RustView;->mInputMethodManager:Landroid/view/inputmethod/InputMethodManager;=input_method_manager' \
-    "$@" \
+    "${args[@]}" \
     --output src/rust_view_bindings.rs \
     ../java/src/main/java/org/linebender/android/rustview
 
