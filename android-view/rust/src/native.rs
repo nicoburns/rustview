@@ -10,13 +10,11 @@ use num_enum::FromPrimitive;
 use crate::{
     Bundle, Rect, RustView,
     accessibility::*,
+    bindings::org::linebender::android::rustview::{RustViewAPI, RustViewNativeInterface},
     callback_ctx::*,
     context::*,
     events::*,
     ime::*,
-    rust_view_bindings::org::linebender::android::rustview::{
-        RustViewAPI, RustViewNativeInterface,
-    },
     surface::*,
     view::*,
 };

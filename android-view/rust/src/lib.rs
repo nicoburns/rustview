@@ -24,8 +24,6 @@ pub use ime::*;
 mod insets;
 pub use insets::*;
 mod native;
-#[allow(warnings)]
-mod rust_view_bindings;
 mod surface;
 pub use surface::*;
 mod util;

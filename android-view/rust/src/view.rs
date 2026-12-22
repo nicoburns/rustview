@@ -21,13 +21,12 @@ use std::{
 };
 
 use crate::{
-    Rect, accessibility::*, bindings::android::view::SurfaceView, callback_ctx::*, context::*,
-    events::*, handle::*, ime::*, insets::*,
-    rust_view_bindings::org::linebender::android::rustview::RustViewAPI, surface::*,
-    view_configuration::*,
+    Rect, accessibility::*, bindings::android::view::SurfaceView,
+    bindings::org::linebender::android::rustview::RustViewAPI, callback_ctx::*, context::*,
+    events::*, handle::*, ime::*, insets::*, surface::*, view_configuration::*,
 };
 pub use crate::{
-    bindings::android::view::View, rust_view_bindings::org::linebender::android::rustview::RustView,
+    bindings::android::view::View, bindings::org::linebender::android::rustview::RustView,
 };
 
 impl<'local> RustView<'local> {
