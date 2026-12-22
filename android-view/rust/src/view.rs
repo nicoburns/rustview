@@ -80,7 +80,8 @@ impl<'local> View<'local> {
         RustView::window_insets_visible(env, self, types.bits() as jint).unwrap()
     }
 
-    /// The position of this view's top left corner in its window, in pixels.
+    /// The position of this view's top left corner in its window, in pixels. Like
+    /// [`View::root_view_size`], this is only up to date from [`ViewPeer::on_layout`] onwards.
     pub fn location_in_window(&self, env: &mut Env<'local>) -> (jint, jint) {
         let location = JIntArray::new(env, 2).unwrap();
         self.get_location_in_window(env, &location).unwrap();
@@ -91,6 +92,9 @@ impl<'local> View<'local> {
 
     /// The size in pixels of the root view of the window this view is attached to, which is
     /// what window insets are relative to.
+    ///
+    /// This is `(0, 0)` before the first layout, and the old size between a resize and the
+    /// layout that follows it. It is up to date in [`ViewPeer::on_layout`].
     pub fn root_view_size(&self, env: &mut Env<'local>) -> (jint, jint) {
         let root = self.get_root_view(env).unwrap();
         (root.get_width(env).unwrap(), root.get_height(env).unwrap())
@@ -190,6 +194,11 @@ pub trait ViewPeer {
     /// The window's insets changed (`View.onApplyWindowInsets`), for example because the soft
     /// keyboard was shown or hidden. [`View::window_insets`] has the new values. The view does
     /// not consume them.
+    ///
+    /// This can be called before the layout that goes with the new insets, such as at launch or
+    /// on rotation, when [`View::root_view_size`] and [`View::location_in_window`] are not up to
+    /// date yet. To work out which part of the view the insets cover, do so both here and in
+    /// [`ViewPeer::on_layout`].
     fn on_apply_window_insets(&mut self, ctx: &mut CallbackCtx) {}
 
     fn on_attached_to_window(&mut self, ctx: &mut CallbackCtx) {}
