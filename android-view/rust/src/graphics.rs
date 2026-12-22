@@ -1,7 +1,8 @@
-use jni::{Env, jni_sig, jni_str, objects::JObject, sys::jint};
+use jni::{Env, jni_sig, jni_str, sys::jint};
 
-#[repr(transparent)]
-pub struct Rect<'local>(pub JObject<'local>);
+use crate::util::java_wrapper;
+
+java_wrapper!(pub struct Rect, "android.graphics.Rect");
 
 impl<'local> Rect<'local> {
     pub fn left(&self, env: &mut Env<'local>) -> jint {

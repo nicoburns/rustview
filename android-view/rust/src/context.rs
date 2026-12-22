@@ -6,6 +6,8 @@ use jni::{
     sys::{jfloat, jint},
 };
 
+use crate::util::java_wrapper;
+
 #[repr(transparent)]
 pub struct Context<'local>(pub JObject<'local>);
 
@@ -66,8 +68,7 @@ impl<'local> Context<'local> {
     // TODO: more methods?
 }
 
-#[repr(transparent)]
-pub struct Configuration<'local>(pub JObject<'local>);
+java_wrapper!(pub struct Configuration, "android.content.res.Configuration");
 
 impl<'local> Configuration<'local> {
     /// The target screen density, in dots per inch.

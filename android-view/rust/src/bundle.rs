@@ -1,4 +1,3 @@
-use jni::objects::JObject;
+use crate::util::java_wrapper;
 
-#[repr(transparent)]
-pub struct Bundle<'local>(pub JObject<'local>);
+java_wrapper!(pub struct Bundle, "android.os.Bundle");

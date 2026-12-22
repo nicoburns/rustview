@@ -1,4 +1,6 @@
 use jni::{Env, jni_sig, jni_str, objects::JObject};
+
+use crate::util::java_wrapper;
 use ndk::native_window::NativeWindow;
 
 #[repr(transparent)]
@@ -10,8 +12,7 @@ impl<'local> Surface<'local> {
     }
 }
 
-#[repr(transparent)]
-pub struct SurfaceHolder<'local>(pub JObject<'local>);
+java_wrapper!(pub struct SurfaceHolder, "android.view.SurfaceHolder");
 
 impl<'local> SurfaceHolder<'local> {
     pub fn surface(&self, env: &mut Env<'local>) -> Surface<'local> {
