@@ -2,9 +2,9 @@ use crate::{sdk::android, util::sdk};
 use jni::{
     Env, EnvUnowned, NativeMethod,
     descriptors::Desc,
-    errors::{Result, ThrowRuntimeExAndDefault},
-    jni_sig, jni_str,
-    objects::{JClass, JIntArray, JObject},
+    errors::Result,
+    jni_sig, jni_str, native_method,
+    objects::{JClass, JIntArray},
     sys::{jboolean, jint, jlong},
 };
 use ndk::event::Keycode;
@@ -22,12 +22,11 @@ use std::{
 };
 
 use crate::{
-    accessibility::*, binder::*, callback_ctx::*, context::*, events::*, graphics::*, handle::*,
-    ime::*, surface::*, view_configuration::*,
+    accessibility::*, binder::*, bundle::*, callback_ctx::*, context::*, events::*, graphics::*,
+    handle::*, ime::*, surface::*, util::java_wrapper, view_configuration::*,
 };
 
-#[repr(transparent)]
-pub struct View<'local>(pub JObject<'local>);
+java_wrapper!(pub struct View, "android.view.View");
 
 impl<'local> View<'local> {
     pub fn post_frame_callback(&self, env: &mut Env<'local>) {
@@ -290,38 +289,35 @@ static PEER_MAP: Mutex<BTreeMap<jlong, SendWrapper<Rc<RefCell<Box<dyn ViewPeer>>
     Mutex::new(BTreeMap::new());
 
 pub(crate) fn with_peer<'local, F, T: Default>(
-    mut env: EnvUnowned<'local>,
+    env: &mut Env<'local>,
     view: View<'local>,
     id: jlong,
     f: F,
-) -> T
+) -> Result<T>
 where
     F: FnOnce(&mut CallbackCtx<'_, 'local>, &mut dyn ViewPeer) -> T,
 {
-    env.with_env(|env| -> Result<T> {
-        let map = PEER_MAP.lock().unwrap();
-        let Some(peer) = map.get(&id) else {
-            return Ok(T::default());
-        };
-        let peer = Rc::clone(&**peer);
-        drop(map);
-        let mut peer = peer.borrow_mut();
-        let mut ctx = CallbackCtx::new(env, view);
-        let result = f(&mut ctx, &mut **peer);
-        drop(peer);
-        ctx.finish();
-        Ok(result)
-    })
-    .resolve::<ThrowRuntimeExAndDefault>()
+    let map = PEER_MAP.lock().unwrap();
+    let Some(peer) = map.get(&id) else {
+        return Ok(T::default());
+    };
+    let peer = Rc::clone(&**peer);
+    drop(map);
+    let mut peer = peer.borrow_mut();
+    let mut ctx = CallbackCtx::new(env, view);
+    let result = f(&mut ctx, &mut **peer);
+    drop(peer);
+    ctx.finish();
+    Ok(result)
 }
 
-extern "system" fn on_measure<'local>(
-    env: EnvUnowned<'local>,
+fn on_measure_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     width_spec: jint,
     height_spec: jint,
-) -> JIntArray<'local> {
+) -> Result<JIntArray<'local>> {
     with_peer(env, view, peer, |ctx, peer| {
         if let Some((width, height)) = peer.on_measure(ctx, width_spec, height_spec) {
             let result = JIntArray::new(ctx.env, 2).unwrap();
@@ -333,8 +329,8 @@ extern "system" fn on_measure<'local>(
     })
 }
 
-extern "system" fn on_layout<'local>(
-    env: EnvUnowned<'local>,
+fn on_layout_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     changed: jboolean,
@@ -342,102 +338,102 @@ extern "system" fn on_layout<'local>(
     top: jint,
     right: jint,
     bottom: jint,
-) {
+) -> Result<()> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.on_layout(ctx, changed, left, top, right, bottom);
     })
 }
 
-extern "system" fn on_size_changed<'local>(
-    env: EnvUnowned<'local>,
+fn on_size_changed_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     w: jint,
     h: jint,
     oldw: jint,
     oldh: jint,
-) {
+) -> Result<()> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.on_size_changed(ctx, w, h, oldw, oldh);
     })
 }
 
-extern "system" fn on_key_down<'local>(
-    env: EnvUnowned<'local>,
+fn on_key_down_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     key_code: jint,
     event: KeyEvent<'local>,
-) -> jboolean {
+) -> Result<jboolean> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.on_key_down(ctx, Keycode::from_primitive(key_code), &event)
     })
 }
 
-extern "system" fn on_key_up<'local>(
-    env: EnvUnowned<'local>,
+fn on_key_up_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     key_code: jint,
     event: KeyEvent<'local>,
-) -> jboolean {
+) -> Result<jboolean> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.on_key_up(ctx, Keycode::from_primitive(key_code), &event)
     })
 }
 
-extern "system" fn on_trackball_event<'local>(
-    env: EnvUnowned<'local>,
+fn on_trackball_event_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     event: MotionEvent<'local>,
-) -> jboolean {
+) -> Result<jboolean> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.on_trackball_event(ctx, &event)
     })
 }
 
-extern "system" fn on_touch_event<'local>(
-    env: EnvUnowned<'local>,
+fn on_touch_event_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     event: MotionEvent<'local>,
-) -> jboolean {
+) -> Result<jboolean> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.on_touch_event(ctx, &event)
     })
 }
 
-extern "system" fn on_generic_motion_event<'local>(
-    env: EnvUnowned<'local>,
+fn on_generic_motion_event_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     event: MotionEvent<'local>,
-) -> jboolean {
+) -> Result<jboolean> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.on_generic_motion_event(ctx, &event)
     })
 }
 
-extern "system" fn on_hover_event<'local>(
-    env: EnvUnowned<'local>,
+fn on_hover_event_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     event: MotionEvent<'local>,
-) -> jboolean {
+) -> Result<jboolean> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.on_hover_event(ctx, &event)
     })
 }
 
-extern "system" fn on_focus_changed<'local>(
-    env: EnvUnowned<'local>,
+fn on_focus_changed_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     gain_focus: jboolean,
     direction: jint,
     previously_focused_rect: Rect<'local>,
-) {
+) -> Result<()> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.on_focus_changed(
             ctx,
@@ -448,129 +444,126 @@ extern "system" fn on_focus_changed<'local>(
     })
 }
 
-extern "system" fn on_window_focus_changed<'local>(
-    env: EnvUnowned<'local>,
+fn on_window_focus_changed_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     has_window_focus: jboolean,
-) {
+) -> Result<()> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.on_window_focus_changed(ctx, has_window_focus);
     })
 }
 
-extern "system" fn on_attached_to_window<'local>(
-    env: EnvUnowned<'local>,
+fn on_attached_to_window_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
-) {
+) -> Result<()> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.on_attached_to_window(ctx);
     })
 }
 
-extern "system" fn on_detached_from_window<'local>(
-    mut env: EnvUnowned<'local>,
+fn on_detached_from_window_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
-) {
-    env.with_env(|env| -> Result<()> {
-        // The lock must be released before unwrapping, as a panic would poison it.
-        let peer = PEER_MAP.lock().unwrap().remove(&peer);
-        let peer = peer.unwrap();
-        let mut peer = peer.borrow_mut();
-        let mut ctx = CallbackCtx::new(env, view);
-        peer.on_detached_from_window(&mut ctx);
-        drop(peer);
-        ctx.view.remove_frame_callback(ctx.env);
-        ctx.view.remove_delayed_callbacks(ctx.env);
-        ctx.view.remove_wake_up_callbacks(ctx.env);
-        ctx.finish();
-        Ok(())
-    })
-    .resolve::<ThrowRuntimeExAndDefault>()
+) -> Result<()> {
+    // The lock must be released before unwrapping, as a panic would poison it.
+    let peer = PEER_MAP.lock().unwrap().remove(&peer);
+    let peer = peer.unwrap();
+    let mut peer = peer.borrow_mut();
+    let mut ctx = CallbackCtx::new(env, view);
+    peer.on_detached_from_window(&mut ctx);
+    drop(peer);
+    ctx.view.remove_frame_callback(ctx.env);
+    ctx.view.remove_delayed_callbacks(ctx.env);
+    ctx.view.remove_wake_up_callbacks(ctx.env);
+    ctx.finish();
+    Ok(())
 }
 
-extern "system" fn on_window_visibility_changed<'local>(
-    env: EnvUnowned<'local>,
+fn on_window_visibility_changed_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     visibility: jint,
-) {
+) -> Result<()> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.on_window_visibility_changed(ctx, visibility);
     })
 }
 
-extern "system" fn surface_created<'local>(
-    env: EnvUnowned<'local>,
+fn surface_created_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     holder: SurfaceHolder<'local>,
-) {
+) -> Result<()> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.surface_created(ctx, &holder);
     })
 }
 
-extern "system" fn surface_changed<'local>(
-    env: EnvUnowned<'local>,
+fn surface_changed_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     holder: SurfaceHolder<'local>,
     format: jint,
     width: jint,
     height: jint,
-) {
+) -> Result<()> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.surface_changed(ctx, &holder, format, width, height);
     })
 }
 
-extern "system" fn surface_destroyed<'local>(
-    env: EnvUnowned<'local>,
+fn surface_destroyed_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     holder: SurfaceHolder<'local>,
-) {
+) -> Result<()> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.surface_destroyed(ctx, &holder);
     })
 }
 
-extern "system" fn do_frame<'local>(
-    env: EnvUnowned<'local>,
+fn do_frame_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     frame_time_nanos: jlong,
-) {
+) -> Result<()> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.do_frame(ctx, frame_time_nanos);
     })
 }
 
-extern "system" fn delayed_callback<'local>(
-    env: EnvUnowned<'local>,
+fn delayed_callback_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
-) {
+) -> Result<()> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.delayed_callback(ctx);
     })
 }
 
-extern "system" fn wake_up<'local>(env: EnvUnowned<'local>, view: View<'local>, peer: jlong) {
+fn wake_up_native<'local>(env: &mut Env<'local>, view: View<'local>, peer: jlong) -> Result<()> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.wake_up(ctx);
     })
 }
 
-extern "system" fn on_configuration_changed<'local>(
-    env: EnvUnowned<'local>,
+fn on_configuration_changed_native<'local>(
+    env: &mut Env<'local>,
     view: View<'local>,
     peer: jlong,
     new_config: Configuration<'local>,
-) {
+) -> Result<()> {
     with_peer(env, view, peer, |ctx, peer| {
         peer.on_configuration_changed(ctx, &new_config);
     })
@@ -583,6 +576,169 @@ pub fn register_view_peer(peer: impl 'static + ViewPeer) -> jlong {
     id
 }
 
+/// Bind a function to the method of `RustView` with the same name in `lowerCamelCase`.
+///
+/// This checks that the function's arguments and return type match the signature.
+macro_rules! rust_view_method {
+    ($($method:tt)*) => {
+        native_method! {
+            rust_type = View,
+            type_map = {
+                AccessibilityNodeInfo => android.view.accessibility.AccessibilityNodeInfo,
+                Bundle => android.os.Bundle,
+                Configuration => android.content.res.Configuration,
+                EditorInfo => android.view.inputmethod.EditorInfo,
+                KeyEvent => android.view.KeyEvent,
+                MotionEvent => android.view.MotionEvent,
+                Rect => android.graphics.Rect,
+                SurfaceHolder => android.view.SurfaceHolder,
+            },
+            $($method)*
+        }
+    };
+}
+
+const RUST_VIEW_METHODS: &[NativeMethod] = &[
+    rust_view_method! {
+        fn on_measure_native(peer: jlong, width_spec: jint, height_spec: jint) -> jint[],
+    },
+    rust_view_method! {
+        fn on_layout_native(peer: jlong, changed: jboolean, left: jint, top: jint, right: jint, bottom: jint),
+    },
+    rust_view_method! {
+        fn on_size_changed_native(peer: jlong, w: jint, h: jint, oldw: jint, oldh: jint),
+    },
+    rust_view_method! {
+        fn on_key_down_native(peer: jlong, key_code: jint, event: KeyEvent) -> jboolean,
+    },
+    rust_view_method! {
+        fn on_key_up_native(peer: jlong, key_code: jint, event: KeyEvent) -> jboolean,
+    },
+    rust_view_method! {
+        fn on_trackball_event_native(peer: jlong, event: MotionEvent) -> jboolean,
+    },
+    rust_view_method! {
+        fn on_touch_event_native(peer: jlong, event: MotionEvent) -> jboolean,
+    },
+    rust_view_method! {
+        fn on_generic_motion_event_native(peer: jlong, event: MotionEvent) -> jboolean,
+    },
+    rust_view_method! {
+        fn on_hover_event_native(peer: jlong, event: MotionEvent) -> jboolean,
+    },
+    rust_view_method! {
+        fn on_focus_changed_native(peer: jlong, gain_focus: jboolean, direction: jint, previously_focused_rect: Rect),
+    },
+    rust_view_method! {
+        fn on_window_focus_changed_native(peer: jlong, has_window_focus: jboolean),
+    },
+    rust_view_method! {
+        fn on_attached_to_window_native(peer: jlong),
+    },
+    rust_view_method! {
+        fn on_detached_from_window_native(peer: jlong),
+    },
+    rust_view_method! {
+        fn on_window_visibility_changed_native(peer: jlong, visibility: jint),
+    },
+    rust_view_method! {
+        fn surface_created_native(peer: jlong, holder: SurfaceHolder),
+    },
+    rust_view_method! {
+        fn surface_changed_native(peer: jlong, holder: SurfaceHolder, format: jint, width: jint, height: jint),
+    },
+    rust_view_method! {
+        fn surface_destroyed_native(peer: jlong, holder: SurfaceHolder),
+    },
+    rust_view_method! {
+        fn do_frame_native(peer: jlong, frame_time_nanos: jlong),
+    },
+    rust_view_method! {
+        fn delayed_callback_native(peer: jlong),
+    },
+    rust_view_method! {
+        fn wake_up_native(peer: jlong),
+    },
+    rust_view_method! {
+        fn on_configuration_changed_native(peer: jlong, new_config: Configuration),
+    },
+    rust_view_method! {
+        fn has_accessibility_node_provider_native(peer: jlong) -> jboolean,
+    },
+    rust_view_method! {
+        fn create_accessibility_node_info_native(peer: jlong, virtual_view_id: jint) -> AccessibilityNodeInfo,
+    },
+    rust_view_method! {
+        fn accessibility_find_focus_native(peer: jlong, focus_type: jint) -> AccessibilityNodeInfo,
+    },
+    rust_view_method! {
+        fn perform_accessibility_action_native(peer: jlong, virtual_view_id: jint, action: jint, arguments: Bundle) -> jboolean,
+    },
+    rust_view_method! {
+        fn on_create_input_connection_native(peer: jlong, out_attrs: EditorInfo) -> jboolean,
+    },
+    rust_view_method! {
+        fn get_text_before_cursor_native(peer: jlong, n: jint) -> JString,
+    },
+    rust_view_method! {
+        fn get_text_after_cursor_native(peer: jlong, n: jint) -> JString,
+    },
+    rust_view_method! {
+        fn get_selected_text_native(peer: jlong) -> JString,
+    },
+    rust_view_method! {
+        fn get_cursor_caps_mode_native(peer: jlong, req_modes: jint) -> jint,
+    },
+    rust_view_method! {
+        fn delete_surrounding_text_native(peer: jlong, before_length: jint, after_length: jint) -> jboolean,
+    },
+    rust_view_method! {
+        fn delete_surrounding_text_in_code_points_native(peer: jlong, before_length: jint, after_length: jint) -> jboolean,
+    },
+    rust_view_method! {
+        fn set_composing_text_native(peer: jlong, text: JString, new_cursor_position: jint) -> jboolean,
+    },
+    rust_view_method! {
+        fn set_composing_region_native(peer: jlong, start: jint, end: jint) -> jboolean,
+    },
+    rust_view_method! {
+        fn finish_composing_text_native(peer: jlong) -> jboolean,
+    },
+    rust_view_method! {
+        fn commit_text_native(peer: jlong, text: JString, new_cursor_position: jint) -> jboolean,
+    },
+    rust_view_method! {
+        fn set_selection_native(peer: jlong, start: jint, end: jint) -> jboolean,
+    },
+    rust_view_method! {
+        fn perform_editor_action_native(peer: jlong, editor_action: jint) -> jboolean,
+    },
+    rust_view_method! {
+        fn perform_context_menu_action_native(peer: jlong, id: jint) -> jboolean,
+    },
+    rust_view_method! {
+        fn begin_batch_edit_native(peer: jlong) -> jboolean,
+    },
+    rust_view_method! {
+        fn end_batch_edit_native(peer: jlong) -> jboolean,
+    },
+    rust_view_method! {
+        fn input_connection_send_key_event_native(peer: jlong, event: KeyEvent) -> jboolean,
+    },
+    rust_view_method! {
+        fn input_connection_clear_meta_key_states_native(peer: jlong, states: jint) -> jboolean,
+    },
+    rust_view_method! {
+        fn input_connection_report_fullscreen_mode_native(peer: jlong, enabled: jboolean) -> jboolean,
+    },
+    rust_view_method! {
+        fn request_cursor_updates_native(peer: jlong, cursor_update_mode: jint) -> jboolean,
+    },
+    rust_view_method! {
+        fn close_input_connection_native(peer: jlong),
+    },
+];
+
 /// Registers the native methods of the `RustView` base class.
 ///
 /// Only the first call in the process has an effect. [`register_view_class`] calls this, so
@@ -592,242 +748,11 @@ pub fn register_view_peer(peer: impl 'static + ViewPeer) -> jlong {
 pub fn register_view_natives(env: &mut Env<'_>) {
     static REGISTER_BASE_NATIVES: Once = Once::new();
     REGISTER_BASE_NATIVES.call_once(|| {
-        // SAFETY: each function matches the signature of the Java method it is bound to.
+        // SAFETY: `native_method!` checks each function against the signature it is bound to.
         unsafe {
             env.register_native_methods(
                 jni_str!("org/linebender/android/rustview/RustView"),
-                &[
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onMeasureNative"),
-                        jni_str!("(JII)[I"),
-                        on_measure as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onLayoutNative"),
-                        jni_str!("(JZIIII)V"),
-                        on_layout as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onSizeChangedNative"),
-                        jni_str!("(JIIII)V"),
-                        on_size_changed as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onKeyDownNative"),
-                        jni_str!("(JILandroid/view/KeyEvent;)Z"),
-                        on_key_down as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onKeyUpNative"),
-                        jni_str!("(JILandroid/view/KeyEvent;)Z"),
-                        on_key_up as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onTrackballEventNative"),
-                        jni_str!("(JLandroid/view/MotionEvent;)Z"),
-                        on_trackball_event as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onTouchEventNative"),
-                        jni_str!("(JLandroid/view/MotionEvent;)Z"),
-                        on_touch_event as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onGenericMotionEventNative"),
-                        jni_str!("(JLandroid/view/MotionEvent;)Z"),
-                        on_generic_motion_event as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onHoverEventNative"),
-                        jni_str!("(JLandroid/view/MotionEvent;)Z"),
-                        on_hover_event as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onFocusChangedNative"),
-                        jni_str!("(JZILandroid/graphics/Rect;)V"),
-                        on_focus_changed as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onWindowFocusChangedNative"),
-                        jni_str!("(JZ)V"),
-                        on_window_focus_changed as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onAttachedToWindowNative"),
-                        jni_str!("(J)V"),
-                        on_attached_to_window as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onDetachedFromWindowNative"),
-                        jni_str!("(J)V"),
-                        on_detached_from_window as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onWindowVisibilityChangedNative"),
-                        jni_str!("(JI)V"),
-                        on_window_visibility_changed as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("surfaceCreatedNative"),
-                        jni_str!("(JLandroid/view/SurfaceHolder;)V"),
-                        surface_created as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("surfaceChangedNative"),
-                        jni_str!("(JLandroid/view/SurfaceHolder;III)V"),
-                        surface_changed as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("surfaceDestroyedNative"),
-                        jni_str!("(JLandroid/view/SurfaceHolder;)V"),
-                        surface_destroyed as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("doFrameNative"),
-                        jni_str!("(JJ)V"),
-                        do_frame as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("delayedCallbackNative"),
-                        jni_str!("(J)V"),
-                        delayed_callback as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("wakeUpNative"),
-                        jni_str!("(J)V"),
-                        wake_up as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onConfigurationChangedNative"),
-                        jni_str!("(JLandroid/content/res/Configuration;)V"),
-                        on_configuration_changed as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("hasAccessibilityNodeProviderNative"),
-                        jni_str!("(J)Z"),
-                        has_accessibility_node_provider as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("createAccessibilityNodeInfoNative"),
-                        jni_str!("(JI)Landroid/view/accessibility/AccessibilityNodeInfo;"),
-                        create_accessibility_node_info as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("accessibilityFindFocusNative"),
-                        jni_str!("(JI)Landroid/view/accessibility/AccessibilityNodeInfo;"),
-                        accessibility_find_focus as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("performAccessibilityActionNative"),
-                        jni_str!("(JIILandroid/os/Bundle;)Z"),
-                        perform_accessibility_action as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("onCreateInputConnectionNative"),
-                        jni_str!("(JLandroid/view/inputmethod/EditorInfo;)Z"),
-                        on_create_input_connection as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("getTextBeforeCursorNative"),
-                        jni_str!("(JI)Ljava/lang/String;"),
-                        get_text_before_cursor as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("getTextAfterCursorNative"),
-                        jni_str!("(JI)Ljava/lang/String;"),
-                        get_text_after_cursor as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("getSelectedTextNative"),
-                        jni_str!("(J)Ljava/lang/String;"),
-                        get_selected_text as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("getCursorCapsModeNative"),
-                        jni_str!("(JI)I"),
-                        get_cursor_caps_mode as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("deleteSurroundingTextNative"),
-                        jni_str!("(JII)Z"),
-                        delete_surrounding_text as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("deleteSurroundingTextInCodePointsNative"),
-                        jni_str!("(JII)Z"),
-                        delete_surrounding_text_in_code_points as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("setComposingTextNative"),
-                        jni_str!("(JLjava/lang/String;I)Z"),
-                        set_composing_text as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("setComposingRegionNative"),
-                        jni_str!("(JII)Z"),
-                        set_composing_region as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("finishComposingTextNative"),
-                        jni_str!("(J)Z"),
-                        finish_composing_text as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("commitTextNative"),
-                        jni_str!("(JLjava/lang/String;I)Z"),
-                        commit_text as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("setSelectionNative"),
-                        jni_str!("(JII)Z"),
-                        set_selection as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("performEditorActionNative"),
-                        jni_str!("(JI)Z"),
-                        perform_editor_action as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("performContextMenuActionNative"),
-                        jni_str!("(JI)Z"),
-                        perform_context_menu_action as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("beginBatchEditNative"),
-                        jni_str!("(J)Z"),
-                        begin_batch_edit as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("endBatchEditNative"),
-                        jni_str!("(J)Z"),
-                        end_batch_edit as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("inputConnectionSendKeyEventNative"),
-                        jni_str!("(JLandroid/view/KeyEvent;)Z"),
-                        input_connection_send_key_event as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("inputConnectionClearMetaKeyStatesNative"),
-                        jni_str!("(JI)Z"),
-                        input_connection_clear_meta_key_states as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("inputConnectionReportFullscreenModeNative"),
-                        jni_str!("(JZ)Z"),
-                        input_connection_report_fullscreen_mode as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("requestCursorUpdatesNative"),
-                        jni_str!("(JI)Z"),
-                        request_cursor_updates as *mut c_void,
-                    ),
-                    NativeMethod::from_raw_parts(
-                        jni_str!("closeInputConnectionNative"),
-                        jni_str!("(J)V"),
-                        close_input_connection as *mut c_void,
-                    ),
-                ],
+                RUST_VIEW_METHODS,
             )
         }
         .unwrap();

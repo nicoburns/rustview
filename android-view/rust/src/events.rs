@@ -2,7 +2,6 @@ use crate::{sdk::android, util::sdk};
 use dpi::PhysicalPosition;
 use jni::{
     Env,
-    objects::JObject,
     sys::{jfloat, jint, jlong},
 };
 use ndk::event::{
@@ -19,10 +18,12 @@ use ui_events::{
     },
 };
 
-use crate::{ViewConfiguration, util::sdk_int};
+use crate::{
+    ViewConfiguration,
+    util::{java_wrapper, sdk_int},
+};
 
-#[repr(transparent)]
-pub struct KeyEvent<'local>(pub JObject<'local>);
+java_wrapper!(pub struct KeyEvent, "android.view.KeyEvent");
 
 impl<'local> KeyEvent<'local> {
     pub fn device_id(&self, env: &mut Env<'local>) -> jint {
@@ -135,8 +136,7 @@ impl<'local> KeyEvent<'local> {
     }
 }
 
-#[repr(transparent)]
-pub struct MotionEvent<'local>(pub JObject<'local>);
+java_wrapper!(pub struct MotionEvent, "android.view.MotionEvent");
 
 impl<'local> MotionEvent<'local> {
     pub fn device_id(&self, env: &mut Env<'local>) -> jint {
