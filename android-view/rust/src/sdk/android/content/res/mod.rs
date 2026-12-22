@@ -4,21 +4,21 @@ use jni::bind_java_type;
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
+    pub Configuration => "android.content.res.Configuration",
+    fields {
+        #[jni(requires = "crate::util::sdk_at_least(0, 17, 0)")]
+        density_dpi: jint,
+    },
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
     pub ResourcesNotFoundException => "android.content.res.Resources$NotFoundException",
 }
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
     pub ResourcesTheme => "android.content.res.Resources$Theme",
-}
-
-bind_java_type! {
-    #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub Configuration => "android.content.res.Configuration",
-    fields {
-        #[jni(requires = "crate::util::sdk_at_least(0, 17, 0)")]
-        density_dpi: jint,
-    },
 }
 
 bind_java_type! {
@@ -47,14 +47,14 @@ pub fn jni_init(
     env: &::jni::Env,
     loader: &::jni::refs::LoaderContext,
 ) -> ::jni::errors::Result<()> {
+    if ConfigurationAPI::is_available() {
+        ConfigurationAPI::get(env, loader)?;
+    }
     if ResourcesNotFoundExceptionAPI::is_available() {
         ResourcesNotFoundExceptionAPI::get(env, loader)?;
     }
     if ResourcesThemeAPI::is_available() {
         ResourcesThemeAPI::get(env, loader)?;
-    }
-    if ConfigurationAPI::is_available() {
-        ConfigurationAPI::get(env, loader)?;
     }
     if ResourcesAPI::is_available() {
         ResourcesAPI::get(env, loader)?;

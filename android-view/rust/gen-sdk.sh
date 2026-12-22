@@ -24,6 +24,7 @@ jbindgen android \
     --pattern android.content.res.Configuration \
     --pattern android.content.res.Resources \
     --pattern android.graphics.Rect \
+    --pattern android.os.Bundle \
     --pattern android.os.IBinder \
     --pattern 'android.os.Build$VERSION' \
     --pattern android.text.TextUtils \
@@ -34,5 +35,7 @@ jbindgen android \
     --pattern android.view.SurfaceHolder \
     --pattern android.view.View \
     --pattern android.view.ViewConfiguration \
+    --pattern android.view.accessibility.AccessibilityNodeInfo \
+    --pattern android.view.inputmethod.EditorInfo \
     --pattern android.view.inputmethod.InputMethodManager
 cargo fmt

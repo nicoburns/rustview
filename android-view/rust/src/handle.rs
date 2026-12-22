@@ -1,8 +1,4 @@
-use jni::{
-    Env, JavaVM,
-    errors::Result,
-    objects::{Global, JObject},
-};
+use jni::{Env, JavaVM, errors::Result, objects::Global};
 use std::sync::Arc;
 
 use crate::view::View;
@@ -21,13 +17,13 @@ use crate::view::View;
 /// [`ViewPeer`]: crate::ViewPeer
 #[derive(Clone)]
 pub struct ViewHandle {
-    view: Arc<Global<JObject<'static>>>,
+    view: Arc<Global<View<'static>>>,
 }
 
 impl ViewHandle {
     pub(crate) fn new<'local>(env: &mut Env<'local>, view: &View<'local>) -> Self {
         Self {
-            view: Arc::new(env.new_global_ref(&view.0).unwrap()),
+            view: Arc::new(env.new_global_ref(view).unwrap()),
         }
     }
 
@@ -42,7 +38,7 @@ impl ViewHandle {
         JavaVM::singleton()
             .unwrap()
             .attach_current_thread(|env| -> Result<()> {
-                let view = View(env.new_local_ref(&**self.view)?);
+                let view = env.new_local_ref(&**self.view)?;
                 view.post_wake_up(env);
                 Ok(())
             })

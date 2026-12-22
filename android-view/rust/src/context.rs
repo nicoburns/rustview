@@ -1,27 +1,16 @@
-use crate::{sdk::android, util::sdk};
 use std::sync::Once;
 
-use jni::{
-    Env,
-    objects::JObject,
-    sys::{jfloat, jint},
+use jni::{Env, refs::Reference};
+
+pub use crate::sdk::android::{
+    content::{
+        Context,
+        res::{Configuration, Resources},
+    },
+    util::DisplayMetrics,
 };
 
-use crate::util::java_wrapper;
-
-#[repr(transparent)]
-pub struct Context<'local>(pub JObject<'local>);
-
 impl<'local> Context<'local> {
-    pub fn resources(&self, env: &mut Env<'local>) -> Resources<'local> {
-        Resources(
-            sdk!(env, &self.0, android::content::Context)
-                .get_resources(env)
-                .unwrap()
-                .into(),
-        )
-    }
-
     /// Initializes the process-wide Android context of the [`ndk-context`] crate with the
     /// Java VM and this context's application context.
     ///
@@ -37,10 +26,7 @@ impl<'local> Context<'local> {
     pub fn init_ndk_context(&self, env: &mut Env<'local>) {
         static INIT: Once = Once::new();
         INIT.call_once(|| {
-            let app_context: JObject = sdk!(env, &self.0, android::content::Context)
-                .get_application_context(env)
-                .unwrap()
-                .into();
+            let app_context = self.get_application_context(env).unwrap();
             let app_context = env.new_global_ref(app_context).unwrap();
             let vm = env.get_java_vm().unwrap();
             // SAFETY: the VM pointer is valid for the lifetime of the process, and the global
@@ -56,40 +42,4 @@ impl<'local> Context<'local> {
     }
 
     // TODO: more methods?
-}
-
-java_wrapper!(pub struct Configuration, "android.content.res.Configuration");
-
-impl<'local> Configuration<'local> {
-    /// The target screen density, in dots per inch.
-    pub fn density_dpi(&self, env: &mut Env<'local>) -> jint {
-        sdk!(env, &self.0, android::content::res::Configuration)
-            .density_dpi(env)
-            .unwrap()
-    }
-}
-
-#[repr(transparent)]
-pub struct Resources<'local>(pub JObject<'local>);
-
-impl<'local> Resources<'local> {
-    pub fn display_metrics(&self, env: &mut Env<'local>) -> DisplayMetrics<'local> {
-        DisplayMetrics(
-            sdk!(env, &self.0, android::content::res::Resources)
-                .get_display_metrics(env)
-                .unwrap()
-                .into(),
-        )
-    }
-}
-
-#[repr(transparent)]
-pub struct DisplayMetrics<'local>(pub JObject<'local>);
-
-impl<'local> DisplayMetrics<'local> {
-    pub fn density(&self, env: &mut Env<'local>) -> jfloat {
-        sdk!(env, &self.0, android::util::DisplayMetrics)
-            .density(env)
-            .unwrap()
-    }
 }

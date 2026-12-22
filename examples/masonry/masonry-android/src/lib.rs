@@ -77,20 +77,21 @@ fn acquire_surface_texture(
 }
 
 fn scale_factor<'local>(env: &mut Env<'local>, android_ctx: &Context<'local>) -> f64 {
-    let res = android_ctx.resources(env);
-    let metrics = res.display_metrics(env);
-    metrics.density(env) as f64
+    let res = android_ctx.get_resources(env).unwrap();
+    let metrics = res.get_display_metrics(env).unwrap();
+    metrics.density(env).unwrap() as f64
 }
 
 fn show_soft_input<'local>(env: &mut Env<'local>, view: &View<'local>) {
     let imm = view.input_method_manager(env);
-    imm.show_soft_input(env, view, 0);
+    imm.show_soft_input(env, view, 0).unwrap();
 }
 
 fn hide_soft_input<'local>(env: &mut Env<'local>, view: &View<'local>) {
     let imm = view.input_method_manager(env);
-    let window_token = view.window_token(env);
-    imm.hide_soft_input_from_window(env, &window_token, 0);
+    let window_token = view.get_window_token(env).unwrap();
+    imm.hide_soft_input_from_window(env, &window_token, 0)
+        .unwrap();
 }
 
 pub struct MasonryState {
@@ -341,7 +342,7 @@ impl<Driver: AppDriver> MasonryViewPeer<Driver> {
                 .update_if_active(|| tree_update)
         {
             ctx.push_dynamic_deferred_callback(move |env, view| {
-                events.raise(env, &view.0).unwrap();
+                events.raise(env, view).unwrap();
             });
         }
 
@@ -513,14 +514,14 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
         ctx: &mut CallbackCtx<'_, 'local>,
         event: &MotionEvent<'local>,
     ) -> bool {
-        let action = event.action(ctx.env);
-        let x = event.x(ctx.env);
-        let y = event.y(ctx.env);
+        let action = event.get_action(ctx.env).unwrap();
+        let x = event.get_x(ctx.env).unwrap();
+        let y = event.get_y(ctx.env).unwrap();
         if let Some(events) = self.with_access_activation_handler(ctx, |_ctx, adapter, handler| {
             adapter.on_hover_event(handler, action, x, y)
         }) {
             ctx.push_dynamic_deferred_callback(move |env, view| {
-                events.raise(env, &view.0).unwrap();
+                events.raise(env, view).unwrap();
             });
             true
         } else {
@@ -550,7 +551,7 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
         height: jint,
     ) {
         self.state.tap_counter = TapCounter::new(ctx.view.view_configuration(ctx.env));
-        let android_ctx = ctx.view.context(ctx.env);
+        let android_ctx = ctx.view.get_context(ctx.env).unwrap();
         let scale_factor = scale_factor(ctx.env, &android_ctx);
         self.state
             .render_root
@@ -564,7 +565,10 @@ impl<Driver: AppDriver> ViewPeer for MasonryViewPeer<Driver> {
             .handle_window_event(WindowEvent::Resize(size));
         self.handle_signals(ctx);
 
-        let window = holder.surface(ctx.env).to_native_window(ctx.env);
+        let window = holder
+            .get_surface(ctx.env)
+            .unwrap()
+            .to_native_window(ctx.env);
         self.state.native_window = Some(window);
         self.create_surface(width as u32, height as u32);
 
@@ -630,11 +634,10 @@ impl<Driver: AppDriver> AccessibilityNodeProvider for MasonryViewPeer<Driver> {
         virtual_view_id: jint,
     ) -> AccessibilityNodeInfo<'local> {
         self.with_access_activation_handler(ctx, |ctx, adapter, handler| {
-            AccessibilityNodeInfo(
-                adapter
-                    .create_accessibility_node_info(handler, ctx.env, &ctx.view.0, virtual_view_id)
-                    .unwrap(),
-            )
+            let info = adapter
+                .create_accessibility_node_info(handler, ctx.env, &ctx.view, virtual_view_id)
+                .unwrap();
+            ctx.env.cast_local::<AccessibilityNodeInfo>(info).unwrap()
         })
     }
 
@@ -644,11 +647,10 @@ impl<Driver: AppDriver> AccessibilityNodeProvider for MasonryViewPeer<Driver> {
         focus_type: jint,
     ) -> AccessibilityNodeInfo<'local> {
         self.with_access_activation_handler(ctx, |ctx, adapter, handler| {
-            AccessibilityNodeInfo(
-                adapter
-                    .find_focus(handler, ctx.env, &ctx.view.0, focus_type)
-                    .unwrap(),
-            )
+            let info = adapter
+                .find_focus(handler, ctx.env, &ctx.view, focus_type)
+                .unwrap();
+            ctx.env.cast_local::<AccessibilityNodeInfo>(info).unwrap()
         })
     }
 
@@ -660,7 +662,7 @@ impl<Driver: AppDriver> AccessibilityNodeProvider for MasonryViewPeer<Driver> {
         arguments: &Bundle<'local>,
     ) -> bool {
         let Some(action) =
-            accesskit_android::PlatformAction::from_java(ctx.env, action, &arguments.0).unwrap()
+            accesskit_android::PlatformAction::from_java(ctx.env, action, arguments).unwrap()
         else {
             return false;
         };
@@ -673,7 +675,7 @@ impl<Driver: AppDriver> AccessibilityNodeProvider for MasonryViewPeer<Driver> {
             &action,
         ) {
             ctx.push_dynamic_deferred_callback(move |env, view| {
-                events.raise(env, &view.0).unwrap();
+                events.raise(env, view).unwrap();
             });
             self.handle_signals(ctx);
             true

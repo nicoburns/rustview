@@ -4,9 +4,8 @@ use jni::{
     sys::{jboolean, jint, jlong},
 };
 
-use crate::{bundle::*, callback_ctx::*, util::java_wrapper, view::*};
-
-java_wrapper!(pub struct AccessibilityNodeInfo, "android.view.accessibility.AccessibilityNodeInfo");
+pub use crate::sdk::android::view::accessibility::AccessibilityNodeInfo;
+use crate::{bundle::*, callback_ctx::*, view::*};
 
 #[allow(unused_variables)]
 pub trait AccessibilityNodeProvider {

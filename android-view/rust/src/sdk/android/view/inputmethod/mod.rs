@@ -4,6 +4,18 @@ use jni::bind_java_type;
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
+    pub EditorInfo => "android.view.inputmethod.EditorInfo",
+    fields {
+        ime_options: jint,
+        initial_caps_mode: jint,
+        initial_sel_end: jint,
+        initial_sel_start: jint,
+        input_type: jint,
+    },
+}
+
+bind_java_type! {
+    #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
     pub InputMethodManager => "android.view.inputmethod.InputMethodManager",
     type_map = {
         crate::sdk::android::os::IBinder => "android.os.IBinder",
@@ -30,6 +42,9 @@ pub fn jni_init(
     env: &::jni::Env,
     loader: &::jni::refs::LoaderContext,
 ) -> ::jni::errors::Result<()> {
+    if EditorInfoAPI::is_available() {
+        EditorInfoAPI::get(env, loader)?;
+    }
     if InputMethodManagerAPI::is_available() {
         InputMethodManagerAPI::get(env, loader)?;
     }

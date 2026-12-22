@@ -1,4 +1,3 @@
-use crate::{sdk::android, util::sdk};
 use jni::{
     Env, EnvUnowned, NativeMethod,
     descriptors::Desc,
@@ -21,36 +20,30 @@ use std::{
     },
 };
 
+pub use crate::sdk::android::view::View;
 use crate::{
-    accessibility::*, binder::*, bundle::*, callback_ctx::*, context::*, events::*, graphics::*,
-    handle::*, ime::*, surface::*, util::java_wrapper, view_configuration::*,
+    accessibility::*, bundle::*, callback_ctx::*, context::*, events::*, graphics::*, handle::*,
+    ime::*, surface::*, view_configuration::*,
 };
-
-java_wrapper!(pub struct View, "android.view.View");
 
 impl<'local> View<'local> {
     pub fn post_frame_callback(&self, env: &mut Env<'local>) {
-        env.call_method(&self.0, jni_str!("postFrameCallback"), jni_sig!("()V"), &[])
+        env.call_method(self, jni_str!("postFrameCallback"), jni_sig!("()V"), &[])
             .unwrap()
             .v()
             .unwrap()
     }
 
     pub fn remove_frame_callback(&self, env: &mut Env<'local>) {
-        env.call_method(
-            &self.0,
-            jni_str!("removeFrameCallback"),
-            jni_sig!("()V"),
-            &[],
-        )
-        .unwrap()
-        .v()
-        .unwrap()
+        env.call_method(self, jni_str!("removeFrameCallback"), jni_sig!("()V"), &[])
+            .unwrap()
+            .v()
+            .unwrap()
     }
 
     pub fn post_delayed(&self, env: &mut Env<'local>, delay_millis: jlong) -> bool {
         env.call_method(
-            &self.0,
+            self,
             jni_str!("postDelayed"),
             jni_sig!("(J)Z"),
             &[delay_millis.into()],
@@ -62,7 +55,7 @@ impl<'local> View<'local> {
 
     pub fn remove_delayed_callbacks(&self, env: &mut Env<'local>) -> bool {
         env.call_method(
-            &self.0,
+            self,
             jni_str!("removeDelayedCallbacks"),
             jni_sig!("()Z"),
             &[],
@@ -77,7 +70,7 @@ impl<'local> View<'local> {
     /// The underlying Java method is thread-safe; use [`ViewHandle::wake_up`]
     /// to call it from a thread other than the UI thread.
     pub fn post_wake_up(&self, env: &mut Env<'local>) {
-        env.call_method(&self.0, jni_str!("postWakeUp"), jni_sig!("()V"), &[])
+        env.call_method(self, jni_str!("postWakeUp"), jni_sig!("()V"), &[])
             .unwrap()
             .v()
             .unwrap()
@@ -85,7 +78,7 @@ impl<'local> View<'local> {
 
     pub fn remove_wake_up_callbacks(&self, env: &mut Env<'local>) {
         env.call_method(
-            &self.0,
+            self,
             jni_str!("removeWakeUpCallbacks"),
             jni_sig!("()V"),
             &[],
@@ -102,45 +95,21 @@ impl<'local> View<'local> {
         ViewHandle::new(env, self)
     }
 
-    pub fn is_focused(&self, env: &mut Env<'local>) -> bool {
-        sdk!(env, &self.0, android::view::View)
-            .is_focused(env)
-            .unwrap()
-    }
-
     pub fn input_method_manager(&self, env: &mut Env<'local>) -> InputMethodManager<'local> {
-        InputMethodManager(
-            env.get_field(
-                &self.0,
+        let imm = env
+            .get_field(
+                self,
                 jni_str!("mInputMethodManager"),
                 jni_sig!("Landroid/view/inputmethod/InputMethodManager;"),
             )
             .unwrap()
             .l()
-            .unwrap(),
-        )
-    }
-
-    pub fn context(&self, env: &mut Env<'local>) -> Context<'local> {
-        Context(
-            sdk!(env, &self.0, android::view::View)
-                .get_context(env)
-                .unwrap()
-                .into(),
-        )
+            .unwrap();
+        env.cast_local::<InputMethodManager>(imm).unwrap()
     }
 
     pub fn view_configuration(&self, env: &mut Env<'local>) -> ViewConfiguration {
-        ViewConfiguration::new(&self.0, env)
-    }
-
-    pub fn window_token(&self, env: &mut Env<'local>) -> IBinder<'local> {
-        IBinder(
-            sdk!(env, &self.0, android::view::View)
-                .get_window_token(env)
-                .unwrap()
-                .into(),
-        )
+        ViewConfiguration::new(self, env)
     }
 }
 
@@ -439,7 +408,7 @@ fn on_focus_changed_native<'local>(
             ctx,
             gain_focus,
             direction,
-            (!previously_focused_rect.0.as_raw().is_null()).then_some(&previously_focused_rect),
+            (!previously_focused_rect.is_null()).then_some(&previously_focused_rect),
         );
     })
 }

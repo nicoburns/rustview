@@ -1,4 +1,1 @@
-use jni::objects::JObject;
-
-#[repr(transparent)]
-pub struct IBinder<'local>(pub JObject<'local>);
+pub use crate::sdk::android::os::IBinder;

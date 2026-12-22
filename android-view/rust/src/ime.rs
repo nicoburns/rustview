@@ -1,14 +1,13 @@
-use crate::{sdk::android, util::sdk};
 use jni::{
     Env,
     errors::Result,
-    jni_sig, jni_str,
-    objects::{JObject, JString},
+    objects::JString,
     sys::{jboolean, jint, jlong},
 };
 use std::borrow::Cow;
 
-use crate::{binder::*, callback_ctx::*, events::KeyEvent, util::java_wrapper, view::*};
+pub use crate::sdk::android::view::inputmethod::{EditorInfo, InputMethodManager};
+use crate::{callback_ctx::*, events::KeyEvent, sdk::android, view::*};
 
 pub const INPUT_TYPE_MASK_CLASS: u32 = 0x0000000f;
 pub const INPUT_TYPE_MASK_VARIATION: u32 = 0x00000ff0;
@@ -62,113 +61,6 @@ pub const IME_FLAG_FORCE_ASCII: u32 = 0x80000000;
 pub const CAP_MODE_CHARACTERS: u32 = INPUT_TYPE_TEXT_FLAG_CAP_CHARACTERS;
 pub const CAP_MODE_WORDS: u32 = INPUT_TYPE_TEXT_FLAG_CAP_WORDS;
 pub const CAP_MODE_SENTENCES: u32 = INPUT_TYPE_TEXT_FLAG_CAP_SENTENCES;
-
-#[repr(transparent)]
-pub struct InputMethodManager<'local>(pub JObject<'local>);
-
-impl<'local> InputMethodManager<'local> {
-    pub fn show_soft_input(&self, env: &mut Env<'local>, view: &View<'local>, flags: jint) -> bool {
-        sdk!(env, &self.0, android::view::inputmethod::InputMethodManager)
-            .show_soft_input(env, &*sdk!(env, &view.0, android::view::View), flags)
-            .unwrap()
-    }
-
-    pub fn hide_soft_input_from_window(
-        &self,
-        env: &mut Env<'local>,
-        window_token: &IBinder<'local>,
-        flags: jint,
-    ) -> bool {
-        sdk!(env, &self.0, android::view::inputmethod::InputMethodManager)
-            .hide_soft_input_from_window(
-                env,
-                &*sdk!(env, &window_token.0, android::os::IBinder),
-                flags,
-            )
-            .unwrap()
-    }
-
-    pub fn restart_input(&self, env: &mut Env<'local>, view: &View<'local>) {
-        sdk!(env, &self.0, android::view::inputmethod::InputMethodManager)
-            .restart_input(env, &*sdk!(env, &view.0, android::view::View))
-            .unwrap();
-    }
-
-    pub fn update_selection(
-        &self,
-        env: &mut Env<'local>,
-        view: &View<'local>,
-        sel_start: jint,
-        sel_end: jint,
-        candidates_start: jint,
-        candidates_end: jint,
-    ) {
-        sdk!(env, &self.0, android::view::inputmethod::InputMethodManager)
-            .update_selection(
-                env,
-                &*sdk!(env, &view.0, android::view::View),
-                sel_start,
-                sel_end,
-                candidates_start,
-                candidates_end,
-            )
-            .unwrap();
-    }
-}
-
-java_wrapper!(pub struct EditorInfo, "android.view.inputmethod.EditorInfo");
-
-impl<'local> EditorInfo<'local> {
-    pub fn set_input_type(&self, env: &mut Env<'local>, value: u32) {
-        env.set_field(
-            &self.0,
-            jni_str!("inputType"),
-            jni_sig!("I"),
-            (value as jint).into(),
-        )
-        .unwrap();
-    }
-
-    pub fn set_ime_options(&self, env: &mut Env<'local>, value: u32) {
-        env.set_field(
-            &self.0,
-            jni_str!("imeOptions"),
-            jni_sig!("I"),
-            (value as jint).into(),
-        )
-        .unwrap();
-    }
-
-    pub fn set_initial_sel_start(&self, env: &mut Env<'local>, value: jint) {
-        env.set_field(
-            &self.0,
-            jni_str!("initialSelStart"),
-            jni_sig!("I"),
-            value.into(),
-        )
-        .unwrap();
-    }
-
-    pub fn set_initial_sel_end(&self, env: &mut Env<'local>, value: jint) {
-        env.set_field(
-            &self.0,
-            jni_str!("initialSelEnd"),
-            jni_sig!("I"),
-            value.into(),
-        )
-        .unwrap();
-    }
-
-    pub fn set_initial_caps_mode(&self, env: &mut Env<'local>, value: u32) {
-        env.set_field(
-            &self.0,
-            jni_str!("initialCapsMode"),
-            jni_sig!("I"),
-            (value as jint).into(),
-        )
-        .unwrap();
-    }
-}
 
 #[allow(unused_variables)]
 pub trait InputConnection {

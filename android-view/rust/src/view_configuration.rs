@@ -2,8 +2,9 @@
 
 use jni::{Env, errors::Error, jni_sig, jni_str, objects::JObject, strings::JNIStr, sys::jint};
 
-use crate::sdk::android::{self, view::ViewConfiguration as SdkViewConfiguration};
-use crate::util::{sdk, sdk_int};
+use crate::sdk::android::{content::Context, view::ViewConfiguration as SdkViewConfiguration};
+use crate::util::sdk_int;
+use crate::view::View;
 
 /// A representation of Android `ViewConfiguration`.
 ///
@@ -58,16 +59,16 @@ pub struct ViewConfiguration {
 }
 
 impl ViewConfiguration {
-    pub fn new<'local>(view: &JObject<'local>, env: &mut Env<'local>) -> Self {
+    pub fn new<'local>(view: &View<'local>, env: &mut Env<'local>) -> Self {
         Self::try_new(view, env).unwrap_or_default()
     }
 
-    fn try_new<'local>(view: &JObject<'local>, env: &mut Env<'local>) -> Result<Self, Error> {
+    fn try_new<'local>(view: &View<'local>, env: &mut Env<'local>) -> Result<Self, Error> {
         // Only used from native code, so methods called on this must be listed in
         // `consumer-rules.pro` to stop R8 from removing them.
         const COMPAT_CL: &JNIStr = jni_str!("androidx/core/view/ViewConfigurationCompat");
 
-        let context = sdk!(env, view, android::view::View).get_context(env)?;
+        let context = view.get_context(env)?;
         let vc = SdkViewConfiguration::get(env, &context)?;
         let (vc_obj, context_obj): (&JObject, &JObject) = (vc.as_ref(), context.as_ref());
 
@@ -132,7 +133,7 @@ impl ViewConfiguration {
 /// platform doesn't define it.
 fn platform_dimension_pixel_size<'local>(
     env: &mut Env<'local>,
-    context: &android::content::Context<'local>,
+    context: &Context<'local>,
     name: &str,
 ) -> Result<jint, Error> {
     let resources = context.get_resources(env)?;

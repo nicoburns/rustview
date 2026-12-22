@@ -69,6 +69,11 @@ Landroid/view/ViewConfiguration;->getScrollBarFadeDuration()I
 Landroid/view/ViewConfiguration;->getScrollDefaultDelay()I
 Landroid/view/ViewConfiguration;->getScrollFriction()F
 Landroid/view/ViewConfiguration;->getTapTimeout()I
+Landroid/view/inputmethod/EditorInfo;->imeOptions:I
+Landroid/view/inputmethod/EditorInfo;->initialCapsMode:I
+Landroid/view/inputmethod/EditorInfo;->initialSelEnd:I
+Landroid/view/inputmethod/EditorInfo;->initialSelStart:I
+Landroid/view/inputmethod/EditorInfo;->inputType:I
 Landroid/view/inputmethod/InputMethodManager;->hideSoftInputFromWindow(Landroid/os/IBinder;I)Z
 Landroid/view/inputmethod/InputMethodManager;->restartInput(Landroid/view/View;)V
 Landroid/view/inputmethod/InputMethodManager;->showSoftInput(Landroid/view/View;I)Z

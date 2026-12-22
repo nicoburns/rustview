@@ -4,7 +4,11 @@ use jni::bind_java_type;
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub TextUtilsTruncateAt => "android.text.TextUtils$TruncateAt",
+    pub TextUtils => "android.text.TextUtils",
+    methods {
+        #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
+        static fn get_caps_mode(cs: "java.lang.CharSequence", off: jint, req_modes: jint) -> jint,
+    },
 }
 
 bind_java_type! {
@@ -25,11 +29,7 @@ bind_java_type! {
 
 bind_java_type! {
     #[jni(requires = "crate::util::sdk_at_least(0, 1, 0)")]
-    pub TextUtils => "android.text.TextUtils",
-    methods {
-        #[jni(requires = "crate::util::sdk_at_least(0, 3, 0)")]
-        static fn get_caps_mode(cs: "java.lang.CharSequence", off: jint, req_modes: jint) -> jint,
-    },
+    pub TextUtilsTruncateAt => "android.text.TextUtils$TruncateAt",
 }
 
 bind_java_type! {
@@ -50,8 +50,8 @@ pub fn jni_init(
     env: &::jni::Env,
     loader: &::jni::refs::LoaderContext,
 ) -> ::jni::errors::Result<()> {
-    if TextUtilsTruncateAtAPI::is_available() {
-        TextUtilsTruncateAtAPI::get(env, loader)?;
+    if TextUtilsAPI::is_available() {
+        TextUtilsAPI::get(env, loader)?;
     }
     if TextUtilsSimpleStringSplitterAPI::is_available() {
         TextUtilsSimpleStringSplitterAPI::get(env, loader)?;
@@ -59,8 +59,8 @@ pub fn jni_init(
     if TextUtilsEllipsizeCallbackAPI::is_available() {
         TextUtilsEllipsizeCallbackAPI::get(env, loader)?;
     }
-    if TextUtilsAPI::is_available() {
-        TextUtilsAPI::get(env, loader)?;
+    if TextUtilsTruncateAtAPI::is_available() {
+        TextUtilsTruncateAtAPI::get(env, loader)?;
     }
     if TextUtilsStringSplitterAPI::is_available() {
         TextUtilsStringSplitterAPI::get(env, loader)?;
