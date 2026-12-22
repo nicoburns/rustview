@@ -94,6 +94,12 @@ public abstract class RustView extends SurfaceView
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        // View.onTouchEvent, which normally does this, is not called if the peer handles the event.
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN
+                && isFocusableInTouchMode()
+                && !isFocused()) {
+            requestFocus();
+        }
         return onTouchEventNative(mViewPeer, event) || super.onTouchEvent(event);
     }
 
