@@ -295,7 +295,7 @@ pub fn register_view_peer(peer: impl 'static + ViewPeer) -> jlong {
 /// (as an exported `Java_...` symbol, for example). It must run before any other native
 /// method of the view is called, which the start of `newViewPeer` guarantees.
 pub fn register_view_natives(env: &mut Env<'_>) {
-    // Loading the binding registers the methods that `native.rs` implements.
+    // Loading the binding registers the methods that `view_native.rs` implements.
     RustViewAPI::get(env, &LoaderContext::None).unwrap();
 }
 
