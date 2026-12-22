@@ -73,7 +73,7 @@ fn make_widget_tree() -> impl Widget {
 
 extern "system" fn new_view_peer<'local>(
     mut env: EnvUnowned<'local>,
-    _view: View<'local>,
+    _view: RustView<'local>,
     context: Context<'local>,
 ) -> jlong {
     env.with_env(|env| -> jni::errors::Result<jlong> {

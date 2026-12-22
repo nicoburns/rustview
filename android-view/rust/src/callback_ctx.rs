@@ -1,21 +1,21 @@
 use jni::Env;
 use smallvec::SmallVec;
 
-use crate::view::View;
+use crate::view::RustView;
 
 enum DeferredCallback<'local> {
-    Static(fn(&mut Env<'local>, &View<'local>)),
-    Dynamic(Box<dyn FnOnce(&mut Env<'local>, &View<'local>)>),
+    Static(fn(&mut Env<'local>, &RustView<'local>)),
+    Dynamic(Box<dyn FnOnce(&mut Env<'local>, &RustView<'local>)>),
 }
 
 pub struct CallbackCtx<'env, 'local> {
     pub env: &'env mut Env<'local>,
-    pub view: View<'local>,
+    pub view: RustView<'local>,
     deferred_callbacks: SmallVec<[DeferredCallback<'local>; 4]>,
 }
 
 impl<'env, 'local> CallbackCtx<'env, 'local> {
-    pub(crate) fn new(env: &'env mut Env<'local>, view: View<'local>) -> Self {
+    pub(crate) fn new(env: &'env mut Env<'local>, view: RustView<'local>) -> Self {
         Self {
             env,
             view,
@@ -23,14 +23,17 @@ impl<'env, 'local> CallbackCtx<'env, 'local> {
         }
     }
 
-    pub fn push_static_deferred_callback(&mut self, callback: fn(&mut Env<'local>, &View<'local>)) {
+    pub fn push_static_deferred_callback(
+        &mut self,
+        callback: fn(&mut Env<'local>, &RustView<'local>),
+    ) {
         self.deferred_callbacks
             .push(DeferredCallback::Static(callback));
     }
 
     pub fn push_dynamic_deferred_callback(
         &mut self,
-        callback: impl 'static + FnOnce(&mut Env<'local>, &View<'local>),
+        callback: impl 'static + FnOnce(&mut Env<'local>, &RustView<'local>),
     ) {
         self.deferred_callbacks
             .push(DeferredCallback::Dynamic(Box::new(callback)));

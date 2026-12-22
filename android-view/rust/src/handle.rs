@@ -1,27 +1,27 @@
 use jni::{Env, JavaVM, errors::Result, objects::Global};
 use std::sync::Arc;
 
-use crate::view::View;
+use crate::view::RustView;
 
 /// An owned handle to a `RustView`, which can wake the view up from any thread.
 ///
-/// Unlike [`View`], which is a local reference that is only valid for the
+/// Unlike [`RustView`], which is a local reference that is only valid for the
 /// duration of a single callback, a `ViewHandle` holds a JNI global reference.
 /// It is therefore `'static`, cheap to clone,
 /// and can be sent to other threads.
 ///
 /// It deliberately gives no access to the view itself: nearly all `View`
 /// methods may only be called on the UI thread, so they are only available
-/// through the [`View`] passed to [`ViewPeer`] callbacks.
+/// through the [`RustView`] passed to [`ViewPeer`] callbacks.
 ///
 /// [`ViewPeer`]: crate::ViewPeer
 #[derive(Clone)]
 pub struct ViewHandle {
-    view: Arc<Global<View<'static>>>,
+    view: Arc<Global<RustView<'static>>>,
 }
 
 impl ViewHandle {
-    pub(crate) fn new<'local>(env: &mut Env<'local>, view: &View<'local>) -> Self {
+    pub(crate) fn new<'local>(env: &mut Env<'local>, view: &RustView<'local>) -> Self {
         Self {
             view: Arc::new(env.new_global_ref(view).unwrap()),
         }
@@ -39,8 +39,7 @@ impl ViewHandle {
             .unwrap()
             .attach_current_thread(|env| -> Result<()> {
                 let view = env.new_local_ref(&**self.view)?;
-                view.post_wake_up(env);
-                Ok(())
+                view.post_wake_up(env)
             })
             .unwrap()
     }

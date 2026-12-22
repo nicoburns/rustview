@@ -1,11 +1,7 @@
-use jni::{
-    Env,
-    errors::Result,
-    sys::{jboolean, jint, jlong},
-};
+use jni::sys::jint;
 
 pub use crate::bindings::android::view::accessibility::AccessibilityNodeInfo;
-use crate::{Bundle, callback_ctx::*, view::*};
+use crate::{Bundle, callback_ctx::*};
 
 #[allow(unused_variables)]
 pub trait AccessibilityNodeProvider {
@@ -28,62 +24,4 @@ pub trait AccessibilityNodeProvider {
         action: jint,
         arguments: &Bundle<'local>,
     ) -> bool;
-}
-
-fn with_accessibility_node_provider<'local, F, T: Default>(
-    env: &mut Env<'local>,
-    view: View<'local>,
-    id: jlong,
-    f: F,
-) -> Result<T>
-where
-    F: FnOnce(&mut CallbackCtx<'_, 'local>, &mut dyn AccessibilityNodeProvider) -> T,
-{
-    with_peer(env, view, id, |ctx, peer| {
-        let Some(anp) = peer.as_accessibility_node_provider() else {
-            return T::default();
-        };
-        f(ctx, anp)
-    })
-}
-
-pub(crate) fn has_accessibility_node_provider_native<'local>(
-    env: &mut Env<'local>,
-    view: View<'local>,
-    peer: jlong,
-) -> Result<jboolean> {
-    with_accessibility_node_provider(env, view, peer, |_ctx, _anp| true)
-}
-
-pub(crate) fn create_accessibility_node_info_native<'local>(
-    env: &mut Env<'local>,
-    view: View<'local>,
-    peer: jlong,
-    virtual_view_id: jint,
-) -> Result<AccessibilityNodeInfo<'local>> {
-    with_accessibility_node_provider(env, view, peer, |ctx, anp| {
-        anp.create_accessibility_node_info(ctx, virtual_view_id)
-    })
-}
-
-pub(crate) fn accessibility_find_focus_native<'local>(
-    env: &mut Env<'local>,
-    view: View<'local>,
-    peer: jlong,
-    focus_type: jint,
-) -> Result<AccessibilityNodeInfo<'local>> {
-    with_accessibility_node_provider(env, view, peer, |ctx, anp| anp.find_focus(ctx, focus_type))
-}
-
-pub(crate) fn perform_accessibility_action_native<'local>(
-    env: &mut Env<'local>,
-    view: View<'local>,
-    peer: jlong,
-    virtual_view_id: jint,
-    action: jint,
-    arguments: Bundle<'local>,
-) -> Result<jboolean> {
-    with_accessibility_node_provider(env, view, peer, |ctx, anp| {
-        anp.perform_action(ctx, virtual_view_id, action, &arguments)
-    })
 }

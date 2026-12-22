@@ -30,3 +30,4 @@ mod view;
 pub use view::*;
 mod view_configuration;
 pub use view_configuration::*;
+mod view_native;
