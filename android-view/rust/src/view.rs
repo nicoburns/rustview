@@ -23,7 +23,7 @@ use std::{
 pub use crate::bindings::android::view::View;
 use crate::{
     Bundle, Rect, accessibility::*, callback_ctx::*, context::*, events::*, handle::*, ime::*,
-    surface::*, view_configuration::*,
+    insets::*, surface::*, view_configuration::*,
 };
 
 impl<'local> View<'local> {
@@ -93,6 +93,68 @@ impl<'local> View<'local> {
     /// threads.
     pub fn handle(&self, env: &mut Env<'local>) -> ViewHandle {
         ViewHandle::new(env, self)
+    }
+
+    /// The insets that the given types cause together in the window this view is attached to:
+    /// for each edge, the largest of theirs (`WindowInsetsCompat.getInsets`). `None` while the
+    /// view is detached.
+    ///
+    /// Before API level 30, where the platform's insets have no types, `WindowInsetsCompat`
+    /// works them out from what the platform does report.
+    pub fn window_insets(&self, env: &mut Env<'local>, types: InsetsType) -> Option<Insets> {
+        let edges = JIntArray::new(env, 4).unwrap();
+        let attached = env
+            .call_static_method(
+                jni_str!("org/linebender/android/rustview/RustView"),
+                jni_str!("windowInsets"),
+                jni_sig!("(Landroid/view/View;I[I)Z"),
+                &[self.into(), types.bits().into(), (&edges).into()],
+            )
+            .unwrap()
+            .z()
+            .unwrap();
+        if !attached {
+            return None;
+        }
+        let mut result = [0; 4];
+        edges.get_region(env, 0, &mut result).unwrap();
+        let [left, top, right, bottom] = result;
+        Some(Insets {
+            left,
+            top,
+            right,
+            bottom,
+        })
+    }
+
+    /// Whether all of the given types are visible in the window this view is attached to
+    /// (`WindowInsetsCompat.isVisible`). `false` while the view is detached.
+    pub fn window_insets_visible(&self, env: &mut Env<'local>, types: InsetsType) -> bool {
+        env.call_static_method(
+            jni_str!("org/linebender/android/rustview/RustView"),
+            jni_str!("windowInsetsVisible"),
+            jni_sig!("(Landroid/view/View;I)Z"),
+            &[self.into(), types.bits().into()],
+        )
+        .unwrap()
+        .z()
+        .unwrap()
+    }
+
+    /// The position of this view's top left corner in its window, in pixels.
+    pub fn location_in_window(&self, env: &mut Env<'local>) -> (jint, jint) {
+        let location = JIntArray::new(env, 2).unwrap();
+        self.get_location_in_window(env, &location).unwrap();
+        let mut result = [0; 2];
+        location.get_region(env, 0, &mut result).unwrap();
+        (result[0], result[1])
+    }
+
+    /// The size in pixels of the root view of the window this view is attached to, which is
+    /// what window insets are relative to.
+    pub fn root_view_size(&self, env: &mut Env<'local>) -> (jint, jint) {
+        let root = self.get_root_view(env).unwrap();
+        (root.get_width(env).unwrap(), root.get_height(env).unwrap())
     }
 
     pub fn input_method_manager(&self, env: &mut Env<'local>) -> InputMethodManager<'local> {
@@ -198,6 +260,11 @@ pub trait ViewPeer {
     }
 
     fn on_window_focus_changed(&mut self, ctx: &mut CallbackCtx, has_window_focus: bool) {}
+
+    /// The window's insets changed (`View.onApplyWindowInsets`), for example because the soft
+    /// keyboard was shown or hidden. [`View::window_insets`] has the new values. The view does
+    /// not consume them.
+    fn on_apply_window_insets(&mut self, ctx: &mut CallbackCtx) {}
 
     fn on_attached_to_window(&mut self, ctx: &mut CallbackCtx) {}
 
@@ -424,6 +491,16 @@ fn on_window_focus_changed_native<'local>(
     })
 }
 
+fn on_apply_window_insets_native<'local>(
+    env: &mut Env<'local>,
+    view: View<'local>,
+    peer: jlong,
+) -> Result<()> {
+    with_peer(env, view, peer, |ctx, peer| {
+        peer.on_apply_window_insets(ctx);
+    })
+}
+
 fn on_attached_to_window_native<'local>(
     env: &mut Env<'local>,
     view: View<'local>,
@@ -600,6 +677,9 @@ const RUST_VIEW_METHODS: &[NativeMethod] = &[
     },
     rust_view_method! {
         fn on_window_focus_changed_native(peer: jlong, has_window_focus: jboolean),
+    },
+    rust_view_method! {
+        fn on_apply_window_insets_native(peer: jlong),
     },
     rust_view_method! {
         fn on_attached_to_window_native(peer: jlong),

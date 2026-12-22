@@ -6,6 +6,8 @@
     boolean removeDelayedCallbacks();
     void postWakeUp();
     void removeWakeUpCallbacks();
+    static boolean windowInsets(android.view.View, int, int[]);
+    static boolean windowInsetsVisible(android.view.View, int);
 }
 
 # Called from native code by `ViewConfiguration` in the android-view crate.
